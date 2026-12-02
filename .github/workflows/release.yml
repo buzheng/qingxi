@@ -1,0 +1,176 @@
+name: Release
+
+on:
+  push:
+    tags:
+      - 'v[0-9]+.[0-9]+.[0-9]+'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: release-${{ github.ref }}
+
+jobs:
+  build:
+    name: Build ${{ matrix.name }}
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 25
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: Windows
+            runner: windows-2025
+            goos: windows
+          - name: macOS
+            runner: macos-15
+            goos: darwin
+
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: go.mod
+
+      - name: Determine build version
+        shell: pwsh
+        run: |
+          $tag = if ($env:GITHUB_REF_TYPE -eq 'tag') {
+            $env:GITHUB_REF_NAME
+          } else {
+            'v' + (Get-Content -Raw mygo.json | ConvertFrom-Json).version
+          }
+          if ($tag -cnotmatch '^v[0-9]+\.[0-9]+\.[0-9]+$') {
+            throw "Expected a version such as v0.1.0, got '$tag'."
+          }
+          "RELEASE_TAG=$tag" >> $env:GITHUB_ENV
+
+      - name: Run checks
+        shell: pwsh
+        run: |
+          $PSNativeCommandUseErrorActionPreference = $true
+          go test ./...
+          go vet ./...
+          go tool mygo vet
+
+      - name: Collect dependency licenses
+        shell: pwsh
+        env:
+          GOOS: ${{ matrix.goos }}
+          CGO_ENABLED: '0'
+        run: |
+          $PSNativeCommandUseErrorActionPreference = $true
+          $notices = 'build/third-party-licenses'
+          New-Item -ItemType Directory -Path "$notices/go" -Force | Out-Null
+          Copy-Item -LiteralPath 'resources/licenses/LUCIDE.txt' -Destination $notices
+          $goRoot = go env GOROOT
+          Copy-Item -LiteralPath "$goRoot/LICENSE", "$goRoot/PATENTS" -Destination "$notices/go"
+
+          # Match the architectures and production tags used by MyGo.
+          $modules = foreach ($arch in 'amd64', 'arm64') {
+            $env:GOARCH = $arch
+            go list -deps -tags=mygo_nodownload,mygo_noinspector -f '{{with .Module}}{{if not .Main}}{{.Path}}{{"\t"}}{{.Dir}}{{end}}{{end}}' .
+          }
+          foreach ($entry in ($modules | Where-Object { $_ } | Sort-Object -Unique)) {
+            $module, $moduleDir = $entry -split "`t", 2
+            $files = Get-ChildItem -LiteralPath $moduleDir -File | Where-Object Name -Match '^(LICENSE|NOTICE|COPYING|PATENTS)(\.|$)'
+            if (!$files) {
+              throw "No license files found for $module."
+            }
+            $destination = New-Item -ItemType Directory -Path (Join-Path $notices $module) -Force
+            Copy-Item -LiteralPath $files.FullName -Destination $destination.FullName
+          }
+
+      - name: Package Windows ZIPs
+        if: matrix.goos == 'windows'
+        shell: pwsh
+        env:
+          CGO_ENABLED: '0'
+        run: |
+          $PSNativeCommandUseErrorActionPreference = $true
+          go tool mygo build -skip-installer -version $env:RELEASE_TAG -o build/package -platform 'windows/amd64,windows/arm64'
+          New-Item -ItemType Directory -Path build/release -Force | Out-Null
+          $targets = @{ amd64 = 'x64'; arm64 = 'arm64' }
+          foreach ($arch in $targets.Keys) {
+            $package = "build/package/windows-$arch"
+            if (!(Test-Path -LiteralPath "$package/QingXi.exe" -PathType Leaf)) {
+              throw "QingXi.exe is missing for Windows $arch."
+            }
+            Copy-Item -LiteralPath LICENSE -Destination $package
+            Copy-Item -LiteralPath build/third-party-licenses -Destination $package -Recurse
+            $zip = "build/release/QingXi-$env:RELEASE_TAG-windows-$($targets[$arch]).zip"
+            Compress-Archive -Path "$package/*" -DestinationPath $zip
+          }
+
+      - name: Package macOS ZIP
+        if: matrix.goos == 'darwin'
+        shell: bash
+        env:
+          CGO_ENABLED: '0'
+        run: |
+          go tool mygo build -skip-dmg -version "$RELEASE_TAG" -o build/package -platform darwin/universal
+          app=build/package/darwin-universal/QingXi.app
+          lipo -verify_arch arm64 x86_64 "$app/Contents/MacOS/QingXi"
+          codesign --verify --deep --strict "$app"
+          mkdir -p build/macos-release build/release
+          mv "$app" build/macos-release/
+          cp LICENSE build/macos-release/
+          cp -R build/third-party-licenses build/macos-release/
+          ditto -c -k --sequesterRsrc build/macos-release "build/release/QingXi-$RELEASE_TAG-macos-universal.zip"
+
+      - name: Upload packages
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: release-${{ matrix.goos }}
+          path: build/release/*.zip
+          if-no-files-found: error
+          compression-level: 0
+          overwrite: true
+
+  draft:
+    name: Create release draft
+    if: github.event_name == 'push' && github.ref_type == 'tag'
+    needs: build
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: write
+
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          pattern: release-*
+          merge-multiple: true
+          path: packages
+
+      - name: Publish packages to a draft
+        working-directory: packages
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          tag="$GITHUB_REF_NAME"
+          packages=(
+            "QingXi-$tag-windows-x64.zip"
+            "QingXi-$tag-windows-arm64.zip"
+            "QingXi-$tag-macos-universal.zip"
+          )
+          sha256sum "${packages[@]}" > SHA256SUMS.txt
+          assets=("${packages[@]}" SHA256SUMS.txt)
+
+          if is_draft=$(gh release view "$tag" --json isDraft --jq .isDraft); then
+            if [[ "$is_draft" != true ]]; then
+              echo "Release $tag is already published." >&2
+              exit 1
+            fi
+            gh release upload "$tag" --clobber "${assets[@]}"
+          else
+            notes=$'Windows 附件是便携 ZIP，解压后运行 QingXi.exe。\n\nmacOS 附件是使用本地临时签名的通用测试包，尚未完成 Apple 公证。'
+            gh release create "$tag" --verify-tag --draft --title "QingXi $tag" --generate-notes --notes "$notes" "${assets[@]}"
+          fi

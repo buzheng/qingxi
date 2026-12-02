@@ -23,6 +23,19 @@ $env:CGO_ENABLED = $previousCgo
 
 用 `go run . --data-dir build/qa-profile --show` 启动独立的测试资料目录。
 
+### 发布版本
+
+推送形如 `v0.1.0` 的版本标签后，[Release 工作流](.github/workflows/release.yml)会运行 Windows 和 macOS 检查，并将三个 ZIP、SHA-256 校验值和发布说明加入 Release 草稿。
+
+```sh
+git tag v0.1.0
+git push origin v0.1.0
+```
+
+也可以在 GitHub Actions 的 Release 页面手动运行。手动运行使用 `mygo.json` 的版本生成测试包，可在运行详情的 Artifacts 中下载。发版前从草稿下载对应包试装，确认后点击 **Publish release**。
+
+Windows ZIP 是便携包，解压后运行 `QingXi.exe`。macOS ZIP 包含通用应用包，当前使用 ad hoc 签名，供测试使用。
+
 ### 测试和截图
 
 macOS / shell：
