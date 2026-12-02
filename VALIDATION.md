@@ -1,5 +1,91 @@
 # 验证记录
 
+## 开发与验证
+
+### 构建和打包
+
+以下命令在 macOS 上构建兼容 Intel 与 Apple Silicon 的通用应用包。
+
+```sh
+CGO_ENABLED=0 go tool mygo build -skip-dmg -o build/package -platform darwin/universal
+```
+
+在 Windows 上可以通过 PowerShell 构建 x64 和 ARM64 版本。
+
+```powershell
+$previousCgo = $env:CGO_ENABLED
+$env:CGO_ENABLED = '0'
+go tool mygo build -o build/package -platform 'windows/amd64,windows/arm64'
+$env:CGO_ENABLED = $previousCgo
+```
+
+产物位于 `build/package/<platform>/`。macOS 应用包使用本地 ad hoc 签名。Windows 安装器需要 NSIS，MyGo 在 Windows 上找不到 NSIS 时会尝试下载。从其他系统交叉构建时，缺少 NSIS 会跳过安装器。
+
+用 `go run . --data-dir build/qa-profile --show` 启动独立的测试资料目录。
+
+### 测试和截图
+
+macOS / shell：
+
+```sh
+go test ./...
+CGO_ENABLED=1 go test -race ./...
+go vet ./...
+go tool mygo vet
+
+# 导出无窗口界面渲染图片到 build/screenshots。
+QINGXI_RENDER_DIR="$PWD/build/screenshots" \
+  go test ./internal/desktop -run TestRenderArtifacts -count=1
+
+```
+
+Windows PowerShell：
+
+```powershell
+go test ./...
+go vet ./...
+go tool mygo vet
+
+# 导出无窗口界面渲染图片。
+$previousRenderDir = $env:QINGXI_RENDER_DIR
+$env:QINGXI_RENDER_DIR = "$PWD\build\screenshots"
+go test ./internal/desktop -run TestRenderArtifacts -count=1
+$env:QINGXI_RENDER_DIR = $previousRenderDir
+
+# 可选：竞态检测需要启用 cgo 并安装可用的 C 编译器。
+$previousCgo = $env:CGO_ENABLED
+$env:CGO_ENABLED = '1'
+go test -race ./...
+$env:CGO_ENABLED = $previousCgo
+```
+
+打包命令显式设置 `CGO_ENABLED=0`；竞态检测单独启用 cgo 供 Go race runtime 使用。单元测试使用可控时钟、临时资料目录和 MyGo 无窗口测试器，不读取实际用户数据，不注册开机启动项。
+
+桌面实机检查项目见[待实机验收](#待实机验收)。
+
+### 多语言文案
+
+应用文案由 MyGo 的语言资源管理：
+
+- `locales/en.json`：英文源文案及占位参数类型。
+- `locales/zh-CN.json`：简体中文文案。
+- `locales/catalog_gen.go`：MyGo 生成的 Go 访问函数与嵌入资源，保留在源码中，直接运行和测试无需先执行生成工具；不要手动编辑。
+- `locales/runtime.go`：语言匹配、错误消息与系统诊断的显示入口。
+
+界面、菜单、默认提醒、时长、启动帮助及应用错误提示均从资源读取。组合文案使用命名参数，例如 `homePlan` 的 `{work}`、`{rest}`，翻译可调整语序。缺失语言或文案回退到英文。应用自有错误按当前语言显示，系统或框架返回的底层诊断原样保留。用户已经保存的提醒标题和内容继续按原文显示，不因切换语言而重写。
+
+修改文案后执行：
+
+```sh
+go tool mygo generate
+go tool mygo i18n check
+go test ./...
+```
+
+资源由 `mygo.json` 的 `i18n` 配置启用；打包时也会自动生成并校验。新增语言时，在 `locales/` 增加对应 BCP 47 标签的 JSON 文件（例如 `ja.json`），完整翻译已有键及 `languageName`（该语言的自称），再运行上述命令。语言列表与设置选项从资源自动取得，应用文案无需再添加中英文条件分支。
+
+## 历史验证记录
+
 本次实现日期：2026-10-25。状态：功能源码与本地构建完成，自动化检查通过；桌面实机验收尚未全部完成。
 
 2026-10-27 首页一键暂停：新增“暂停休息”／“Pause breaks”按钮，复用已有无限期暂停逻辑，保留剩余计时；暂停后显示“继续计时”，定时暂停 MenuButton 继续保留。中文与英文文案纳入语言资源。现有 desktop 与资源测试、资源校验和 MyGo vet 通过；回归覆盖一键暂停、不设置自动恢复期限、剩余计时保持及恢复操作。首页预览位于 `build/home-pause-preview/`，macOS arm64／Windows x64、ARM64 构建已更新。本轮不扩展系统实机验收结论。
