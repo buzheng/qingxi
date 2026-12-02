@@ -115,7 +115,7 @@ jobs:
         run: |
           go tool mygo build -skip-dmg -version "$RELEASE_TAG" -o build/package -platform darwin/universal
           app=build/package/darwin-universal/QingXi.app
-          lipo -verify_arch arm64 x86_64 "$app/Contents/MacOS/QingXi"
+          lipo "$app/Contents/MacOS/QingXi" -verify_arch arm64 x86_64
           codesign --verify --deep --strict "$app"
           mkdir -p build/macos-release build/release
           mv "$app" build/macos-release/
