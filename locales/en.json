@@ -1,0 +1,330 @@
+{
+  "@@locale": "en",
+  "dismissError": "Dismiss error",
+  "deleteReminder": "Delete reminder",
+  "deleteReminderMessage": "This reminder will stop. Its activity history is retained.",
+  "cancel": "Cancel",
+  "delete": "Delete",
+  "appName": "QingXi",
+  "appTagline": "Screen break companion",
+  "navigationPrimary": "Primary navigation",
+  "home": "Home",
+  "restNow": "Rest now",
+  "pauseTimer": "Pause timer",
+  "resumeTimer": "Resume timer",
+  "restartTimer": "Restart timer",
+  "pauseThirtyMinutes": "30 minutes",
+  "pauseOneHour": "1 hour",
+  "pauseTwoHours": "2 hours",
+  "untilTomorrow": "Until tomorrow",
+  "indefinitely": "Indefinitely",
+  "pauseDuration": "Pause duration",
+  "pauseFor": "Pause for",
+  "settings": "Settings",
+  "breakSchedule": "Break schedule",
+  "activeSchedule": "Active hours",
+  "scheduleDays": "Days",
+  "scheduleMonday": "Mon",
+  "scheduleTuesday": "Tue",
+  "scheduleWednesday": "Wed",
+  "scheduleThursday": "Thu",
+  "scheduleFriday": "Fri",
+  "scheduleSaturday": "Sat",
+  "scheduleSunday": "Sun",
+  "scheduleStart": "Start time",
+  "scheduleEnd": "End time",
+  "scheduleEndsNextDay": "Ends the next day",
+  "outsideSchedule": "Outside active hours",
+  "workInterval": "Work interval",
+  "breakDuration": "Break duration",
+  "breakBehavior": "Break behavior",
+  "restBackgroundColor": "Break background color",
+  "resetRestBackgroundColor": "Reset color",
+  "validationRestBackgroundColor": "Invalid break background color",
+  "strictBreaks": "Strict breaks",
+  "sound": "Sound",
+  "strictBreakHelp": "Ending a strict break early requires confirmation.",
+  "system": "System",
+  "menuBarCountdown": "Menu bar countdown",
+  "launchAtLogin": "Launch at login",
+  "languageSystem": "System",
+  "language": "Language",
+  "reminders": "Reminders",
+  "addReminder": "Add reminder",
+  "reminderIntervalHelp": "Intervals count working time; pauses and breaks do not count.",
+  "edit": "Edit",
+  "remindersEmpty": "No reminders yet. Add one to get started.",
+  "confirmationRequired": "Confirmation required",
+  "passiveReminder": "Passive reminder",
+  "backToReminders": "Back to reminders",
+  "editReminder": "Edit reminder",
+  "icon": "Icon",
+  "title": "Title",
+  "editorTitlePlaceholder": "For example: Stand up and stretch",
+  "content": "Content",
+  "editorContentPlaceholder": "Optional; the title is shown when empty",
+  "intervalMinutes": "Interval (minutes)",
+  "editorIntervalHelp": "1–240 minutes of work time",
+  "enabled": "Enabled",
+  "reminderHighFrequencyHelp": "Frequent confirmations may interrupt your work.",
+  "editorTitleRequired": "Enter a title to save this reminder.",
+  "editorTitleTooLong": "Use no more than 40 characters for the title.",
+  "editorContentTooLong": "Use no more than 160 characters for the content.",
+  "editorIntervalInvalid": "Enter a whole number of minutes from 1 to 240.",
+  "save": "Save",
+  "today": "Today",
+  "last7Days": "Last 7 days",
+  "breakActivity": "Break statistics",
+  "completed": "Completed",
+  "restTime": "Rest time",
+  "skipped": "Skipped",
+  "interrupted": "Interrupted",
+  "restActivityEmpty": "No breaks recorded for this period yet.",
+  "dailyRestTime": "Daily rest time",
+  "reminderActivity": "Reminder statistics",
+  "remindersLabel": "Reminders",
+  "confirmed": "Confirmed",
+  "completionRate": "Completion rate",
+  "reminderActivityEmpty": "No reminder activity yet",
+  "passive": "Passive",
+  "restMessage": "Step away and take a break.",
+  "restMessages": "Break messages",
+  "restMessagesPlaceholder": "One message per line; leave blank to use the default",
+  "paused": "Paused",
+  "emergencyExit": "Emergency exit",
+  "skipBreak": "Skip break",
+  "emergencyExitMessage": "End this break early?",
+  "keepResting": "Keep resting",
+  "endBreak": "End break",
+  "snooze": "Snooze",
+  "snoozeHelp": "Snooze for ten working minutes",
+  "postponeRest": "Postpone 5 min",
+  "complete": "Complete",
+  "close": "Close",
+  "errorNoDisplay": "Cannot show break: no display available.",
+  "takeABreak": "Take a break",
+  "saving": "Saving…",
+  "saveFailed": "Save failed",
+  "saved": "Saved",
+  "nextBreak": "Next break",
+  "resting": "Resting",
+  "stopped": "Stopped",
+  "openQingXi": "Open QingXi",
+  "menuSettings": "Settings…",
+  "pauseForLabel": "Pause for",
+  "quitQingXi": "Quit QingXi",
+  "presetBlinkTitle": "Blink reminder",
+  "presetBlinkContent": "Blink and look into the distance to rest your eyes.",
+  "presetWaterTitle": "Water reminder",
+  "presetWaterContent": "Take a moment to move and drink some water.",
+  "iconBell": "Bell",
+  "iconMonitorOff": "Screen",
+  "iconPersonStanding": "Standing",
+  "iconAccessibility": "Stretch",
+  "iconFootprints": "Walking",
+  "iconMountain": "Outdoors",
+  "iconWind": "Breathing",
+  "iconHeartPulse": "Heart",
+  "iconHand": "Hands",
+  "iconPill": "Medication",
+  "iconApple": "Food",
+  "iconMoon": "Sleep",
+  "homePlan": "Every {work} · break {rest}",
+  "@homePlan": {
+    "placeholders": {
+      "work": {
+        "type": "String"
+      },
+      "rest": {
+        "type": "String"
+      }
+    }
+  },
+  "resumeAt": "Resumes: {time}",
+  "@resumeAt": {
+    "placeholders": {
+      "time": {
+        "type": "String"
+      }
+    }
+  },
+  "preRestNotice": "Break in {before} seconds · {duration}",
+  "@preRestNotice": {
+    "placeholders": {
+      "before": {
+        "type": "int"
+      },
+      "duration": {
+        "type": "String"
+      }
+    }
+  },
+  "durationSeconds": "{count} sec",
+  "@durationSeconds": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "durationMinutes": "{count} min",
+  "@durationMinutes": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "durationMinutesSeconds": "{minutes} min {seconds} sec",
+  "@durationMinutesSeconds": {
+    "placeholders": {
+      "minutes": {
+        "type": "int"
+      },
+      "seconds": {
+        "type": "int"
+      }
+    }
+  },
+  "reminderEnabledLabel": "{title} enabled",
+  "@reminderEnabledLabel": {
+    "placeholders": {
+      "title": {
+        "type": "String"
+      }
+    }
+  },
+  "reminderEditLabel": "Edit {title}",
+  "@reminderEditLabel": {
+    "placeholders": {
+      "title": {
+        "type": "String"
+      }
+    }
+  },
+  "reminderSummary": "{interval} · {confirmation}",
+  "@reminderSummary": {
+    "placeholders": {
+      "interval": {
+        "type": "String"
+      },
+      "confirmation": {
+        "type": "String"
+      }
+    }
+  },
+  "trayStatus": "{status} · {remaining}",
+  "@trayStatus": {
+    "placeholders": {
+      "status": {
+        "type": "String"
+      },
+      "remaining": {
+        "type": "String"
+      }
+    }
+  },
+  "trayPausedUntil": "{status} · {remaining} · {time}",
+  "@trayPausedUntil": {
+    "placeholders": {
+      "status": {
+        "type": "String"
+      },
+      "remaining": {
+        "type": "String"
+      },
+      "time": {
+        "type": "String"
+      }
+    }
+  },
+  "trayTooltip": "{app} · {status}",
+  "@trayTooltip": {
+    "placeholders": {
+      "app": {
+        "type": "String"
+      },
+      "status": {
+        "type": "String"
+      }
+    }
+  },
+  "trayRestCountdown": "Rest {remaining}",
+  "@trayRestCountdown": {
+    "placeholders": {
+      "remaining": {
+        "type": "String"
+      }
+    }
+  },
+  "trayPausedCountdown": "Ⅱ {remaining}",
+  "@trayPausedCountdown": {
+    "placeholders": {
+      "remaining": {
+        "type": "String"
+      }
+    }
+  },
+  "reminderWindowTitle": "QingXi reminder",
+  "startupWindowTitle": "QingXi · Startup error",
+  "startupTitle": "Unable to start",
+  "startupHelp": "Check the data directory and restart.",
+  "quit": "Quit",
+  "cliDataDirHelp": "Use an isolated data directory (development/testing)",
+  "cliShowHelp": "Show the main window at launch",
+  "errorUnsupportedSchema": "Unsupported data version",
+  "validationWorkInterval": "Work interval must be 5–180 minutes",
+  "validationScheduleDays": "Select at least one day",
+  "validationScheduleTime": "Enter a valid time in 24-hour HH:MM format",
+  "validationScheduleDifferentTimes": "Start and end times must be different",
+  "validationRestDuration": "Invalid break duration",
+  "validationRestPolicy": "Invalid break policy",
+  "validationLanguage": "Invalid language",
+  "validationReminderTitle": "Title must be 1–40 characters",
+  "validationReminderContent": "Content limit: 160 characters",
+  "validationReminderInterval": "Reminder interval must be 1–240 minutes",
+  "validationIcon": "Invalid icon",
+  "validationPreset": "Invalid preset",
+  "errorInvalidReminderID": "Invalid reminder ID",
+  "errorTooManyReminders": "Limit: 20 reminders",
+  "errorReminderNotFound": "Reminder not found",
+  "errorSystemInactive": "System is inactive",
+  "errorForcedRest": "Strict breaks cannot be skipped",
+  "errorInvalidInactivityReason": "Invalid inactivity reason",
+  "errorInvalidRestDate": "Invalid rest activity date",
+  "errorInvalidRestDuration": "Invalid rest duration",
+  "errorInvalidReminderDate": "Invalid reminder activity date",
+  "errorInvalidRestSource": "Invalid rest source",
+  "errorOccurrenceNotFound": "Occurrence not found",
+  "errorInvalidOccurrenceStatus": "Invalid occurrence status",
+  "errorReminderEnded": "Reminder has ended",
+  "errorUnsupportedReminderSchema": "Unsupported reminder schema: {version}",
+  "@errorUnsupportedReminderSchema": {
+    "placeholders": {
+      "version": {
+        "type": "int"
+      }
+    }
+  },
+  "errorUnsupportedRestSchema": "Unsupported rest activity schema: {version}",
+  "@errorUnsupportedRestSchema": {
+    "placeholders": {
+      "version": {
+        "type": "int"
+      }
+    }
+  },
+  "errorUnsupportedReminderActivitySchema": "Unsupported reminder activity schema: {version}",
+  "@errorUnsupportedReminderActivitySchema": {
+    "placeholders": {
+      "version": {
+        "type": "int"
+      }
+    }
+  },
+  "languageName": "English",
+  "statistics": "Statistics",
+  "statisticsRange": "Date range",
+  "pauseBreaks": "Pause breaks",
+  "pauseBreaksHelp": "Pause break reminders and the timer until you resume."
+}
