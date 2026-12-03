@@ -14,3 +14,12 @@ func TestDataLocations(t *testing.T) {
 		t.Fatalf("custom location: %q", dir)
 	}
 }
+
+func TestConfigVersion(t *testing.T) {
+	if v := configVersion(projectConfig); v == "" {
+		t.Fatal("embedded mygo.json has no version")
+	}
+	if v := configVersion([]byte("not json")); v != "" {
+		t.Fatalf("invalid config: %q", v)
+	}
+}

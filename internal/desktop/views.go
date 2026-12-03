@@ -160,11 +160,10 @@ func (a *App) settingsView(c *ui.Context) {
 		}
 	})
 	s := a.settingsDraft
-	ui.Column(c).FillWidth().Gap(12).Children(func() {
-		a.subheading(c, a.messages().BreakSchedule())
+	a.settingsSection(c, "break-schedule-settings", a.messages().BreakSchedule(), func() {
 		work := float64(s.WorkMinutes)
 		a.field(c, a.messages().WorkInterval(), func() {
-			ui.Row(c).FillWidth().Gap(12).Children(func() {
+			ui.Row(c).FillWidth().Gap(12).AlignItems(ui.Center).Children(func() {
 				ui.Slider(c.Key("work-minutes"), &work, 5, 180).Step(1).Grow(1).MinWidth(0).Label(a.messages().WorkInterval()).OnChange(func() { s.WorkMinutes = int(work); a.changeSettings(s) })
 				ui.Text(c, core.FormatDuration(int(work)*60, a.Engine.Locale())).Width(84).Shrink(0)
 			})
@@ -177,45 +176,42 @@ func (a *App) settingsView(c *ui.Context) {
 			}
 		}
 		a.field(c, a.messages().BreakDuration(), func() {
-			ui.Row(c).FillWidth().Gap(12).Children(func() {
+			ui.Row(c).FillWidth().Gap(12).AlignItems(ui.Center).Children(func() {
 				ui.Slider(c.Key("rest-duration"), &index, 0, float64(len(durations)-1)).Step(1).Grow(1).MinWidth(0).Label(a.messages().BreakDuration()).OnChange(func() { s.RestSeconds = durations[int(index)]; a.changeSettings(s) })
 				ui.Text(c, core.FormatDuration(durations[int(index)], a.Engine.Locale())).Width(84).Shrink(0)
 			})
 		})
 		a.scheduleSettings(c)
 	})
-	ui.Column(c.Key("break-behavior-settings")).FillWidth().Gap(12).Children(func() {
-		a.subheading(c, a.messages().BreakBehavior())
-		ui.Form(c, func() {
-			forced := s.RestPolicy == "forced"
-			ui.Field(c.Key("strict"), a.messages().StrictBreaks(), func() {
-				ui.Row(c).FillWidth().Gap(12).AlignItems(ui.Center).Children(func() {
-					ui.Switch(c.Key("strict-switch"), &forced).Description(a.messages().StrictBreakHelp()).OnChange(func() {
-						if forced {
-							s.RestPolicy = "forced"
-						} else {
-							s.RestPolicy = "skippable"
-						}
-						a.changeSettings(s)
-					})
-					ui.Text(c, a.messages().StrictBreakHelp()).TextColor(c.Theme().TextMuted).Grow(1).MinWidth(0)
+	a.settingsSection(c, "break-behavior-settings", a.messages().BreakBehavior(), func() {
+		forced := s.RestPolicy == "forced"
+		ui.Field(c.Key("strict"), a.messages().StrictBreaks(), func() {
+			ui.Row(c).FillWidth().Gap(12).AlignItems(ui.Center).Children(func() {
+				ui.Switch(c.Key("strict-switch"), &forced).Description(a.messages().StrictBreakHelp()).OnChange(func() {
+					if forced {
+						s.RestPolicy = "forced"
+					} else {
+						s.RestPolicy = "skippable"
+					}
+					a.changeSettings(s)
 				})
-			}).FillWidth()
-			sound := s.SoundEnabled
-			a.toggle(c, "sound", a.messages().Sound(), &sound, func() { s.SoundEnabled = sound; a.changeSettings(s) })
-			ui.Field(c.Key("rest-background-field"), a.messages().RestBackgroundColor(), func() {
-				color := ui.Hex(s.RestBackgroundColor)
-				ui.Row(c).Gap(12).AlignItems(ui.Center).Children(func() {
-					ui.ColorWell(c.Key("rest-background-color"), &color).Label(a.messages().RestBackgroundColor()).OnChange(func() {
-						s.RestBackgroundColor = fmt.Sprintf("#%02x%02x%02x", color.R, color.G, color.B)
-						a.changeSettings(s)
-					})
-					ui.Button(c, a.messages().ResetRestBackgroundColor()).OnClick(func() {
-						s.RestBackgroundColor = core.DefaultRestBackgroundColor
-						a.changeSettings(s)
-					})
+				ui.Text(c, a.messages().StrictBreakHelp()).TextColor(c.Theme().TextMuted).Grow(1).MinWidth(0)
+			})
+		}).FillWidth()
+		sound := s.SoundEnabled
+		a.toggle(c, "sound", a.messages().Sound(), &sound, func() { s.SoundEnabled = sound; a.changeSettings(s) })
+		ui.Field(c.Key("rest-background-field"), a.messages().RestBackgroundColor(), func() {
+			color := ui.Hex(s.RestBackgroundColor)
+			ui.Row(c).Gap(12).AlignItems(ui.Center).Children(func() {
+				ui.ColorWell(c.Key("rest-background-color"), &color).Label(a.messages().RestBackgroundColor()).OnChange(func() {
+					s.RestBackgroundColor = fmt.Sprintf("#%02x%02x%02x", color.R, color.G, color.B)
+					a.changeSettings(s)
 				})
-			}).FillWidth()
+				ui.Button(c, a.messages().ResetRestBackgroundColor()).OnClick(func() {
+					s.RestBackgroundColor = core.DefaultRestBackgroundColor
+					a.changeSettings(s)
+				})
+			})
 		}).FillWidth()
 		a.field(c, a.messages().RestMessages(), func() {
 			ui.TextArea(c.Key("rest-messages"), &s.RestMessages).FillWidth().Height(96).
@@ -223,48 +219,63 @@ func (a *App) settingsView(c *ui.Context) {
 				OnChange(func() { a.changeSettings(s) })
 		})
 	})
-	ui.Column(c).FillWidth().Gap(12).Children(func() {
-		a.subheading(c, a.messages().System())
-		ui.Form(c, func() {
-			if runtime.GOOS != "windows" {
-				countdown := s.ShowTrayCountdown
-				a.toggle(c, "tray-countdown", a.messages().MenuBarCountdown(), &countdown, func() { s.ShowTrayCountdown = countdown; a.changeSettings(s) })
+	a.settingsSection(c, "general-settings", a.messages().General(), func() {
+		tags := append([]string{"system"}, locales.Catalog.Languages()...)
+		labels := []string{a.messages().LanguageSystem()}
+		for _, tag := range tags[1:] {
+			labels = append(labels, locales.In(tag).LanguageName())
+		}
+		selected := labels[0]
+		for i, tag := range tags {
+			if s.Language == tag {
+				selected = labels[i]
 			}
-			a.field(c, a.messages().CurrentVersion(), func() { ui.Text(c, mygo.App.Version()) })
-			autoCheck := s.AutoCheckUpdates
-			a.toggle(c, "auto-check-updates", a.messages().AutoCheckUpdates(), &autoCheck, func() {
-				next := a.settingsDraft
-				next.AutoCheckUpdates = autoCheck
-				a.changeSettings(next)
-			})
-			ui.Button(c, a.messages().CheckForUpdates()).OnClick(func() { a.checkForUpdates(true) })
-			autostart := s.AutoStart
-			a.toggle(c, "autostart", a.messages().LaunchAtLogin(), &autostart, func() { s.AutoStart = autostart; a.changeSettings(s) })
-			tags := append([]string{"system"}, locales.Catalog.Languages()...)
-			labels := []string{a.messages().LanguageSystem()}
-			for _, tag := range tags[1:] {
-				labels = append(labels, locales.In(tag).LanguageName())
-			}
-			selected := labels[0]
-			for i, tag := range tags {
-				if s.Language == tag {
-					selected = labels[i]
-				}
-			}
-			a.field(c, a.messages().Language(), func() {
-				ui.Select(c.Key("language"), &selected, labels).Width(180).Label(a.messages().Language()).OnChange(func() {
-					for i, label := range labels {
-						if label == selected {
-							s.Language = tags[i]
-							a.changeSettings(s)
-							break
-						}
+		}
+		a.field(c, a.messages().Language(), func() {
+			ui.Select(c.Key("language"), &selected, labels).Width(180).Label(a.messages().Language()).OnChange(func() {
+				for i, label := range labels {
+					if label == selected {
+						s.Language = tags[i]
+						a.changeSettings(s)
+						break
 					}
-				})
+				}
 			})
-		}).FillWidth()
+		})
+		autostart := s.AutoStart
+		a.toggle(c, "autostart", a.messages().LaunchAtLogin(), &autostart, func() { s.AutoStart = autostart; a.changeSettings(s) })
+		if runtime.GOOS != "windows" {
+			countdown := s.ShowTrayCountdown
+			a.toggle(c, "tray-countdown", a.messages().MenuBarCountdown(), &countdown, func() { s.ShowTrayCountdown = countdown; a.changeSettings(s) })
+		}
+	})
+	a.settingsSection(c, "about-settings", a.messages().AboutAndUpdates(), func() {
+		a.field(c, a.messages().CurrentVersion(), func() {
+			ui.Row(c).FillWidth().Gap(12).AlignItems(ui.Center).Children(func() {
+				ui.Text(c, mygo.App.Version()).FontFeatures("tnum").MinWidth(0)
+				ui.Button(c, a.messages().CheckForUpdates()).Shrink(0).OnClick(func() { a.checkForUpdates(true) })
+			})
+		})
+		autoCheck := s.AutoCheckUpdates
+		a.toggle(c, "auto-check-updates", a.messages().AutoCheckUpdates(), &autoCheck, func() {
+			next := a.settingsDraft
+			next.AutoCheckUpdates = autoCheck
+			a.changeSettings(next)
+		})
 	})
 }
+
+// settingsSection draws a titled card whose fields share one aligned label column.
+func (a *App) settingsSection(c *ui.Context, key, title string, fn func()) {
+	t := c.Theme()
+	ui.Column(c.Key(key)).FillWidth().Gap(10).Children(func() {
+		a.subheading(c, title)
+		ui.Column(c).FillWidth().Padding(16).Radius(t.Radius).Background(t.Surface.Alpha(.45)).Border(1, t.Border.Alpha(.65)).Role(ui.RoleGroup).Label(title).Children(func() {
+			ui.Form(c, fn).FillWidth()
+		})
+	})
+}
+
 func (a *App) field(c *ui.Context, label string, fn func()) { ui.Field(c, label, fn).FillWidth() }
 func (a *App) toggle(c *ui.Context, key, label string, value *bool, change func()) {
 	ui.Field(c.Key(key), label, func() { ui.Switch(c.Key(key+"-switch"), value).OnChange(change) }).FillWidth()

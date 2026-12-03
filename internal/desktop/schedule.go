@@ -41,25 +41,22 @@ func (a *App) scheduleSettings(c *ui.Context) {
 			}
 		})
 	})
-	ui.Row(c).FillWidth().Gap(16).Wrap().Children(func() {
-		for _, field := range [...]struct {
-			key, label string
-			value      *time.Time
-		}{
-			{"schedule-start", m.ScheduleStart(), &draft.start},
-			{"schedule-end", m.ScheduleEnd(), &draft.end},
-		} {
-			ui.Row(c.Key(field.key)).Gap(8).AlignItems(ui.Center).Shrink(0).Children(func() {
-				ui.Text(c, field.label)
-				ui.TimeInput(c.Key("time"), field.value).Label(field.label).OnChange(a.changeSchedule)
-			})
-		}
-	})
 	candidate := draft.schedule()
+	ui.Field(c.Key("schedule-start"), m.ScheduleStart(), func() {
+		ui.Row(c).Children(func() {
+			ui.TimeInput(c.Key("time"), &draft.start).Label(m.ScheduleStart()).OnChange(a.changeSchedule)
+		})
+	}).FillWidth()
+	ui.Field(c.Key("schedule-end"), m.ScheduleEnd(), func() {
+		ui.Row(c).Gap(12).AlignItems(ui.Center).Children(func() {
+			ui.TimeInput(c.Key("time"), &draft.end).Label(m.ScheduleEnd()).OnChange(a.changeSchedule)
+			if candidate.Validate() == nil && candidate.StartMinute > candidate.EndMinute {
+				ui.Text(c, m.ScheduleEndsNextDay()).TextColor(c.Theme().TextMuted)
+			}
+		})
+	}).FillWidth()
 	if err := candidate.Validate(); err != nil {
 		ui.Text(c, locales.ErrorText(a.Engine.Locale(), err)).TextColor(c.Theme().Danger).Role(ui.RoleAlert)
-	} else if candidate.StartMinute > candidate.EndMinute {
-		ui.Text(c, m.ScheduleEndsNextDay()).TextColor(c.Theme().TextMuted)
 	}
 }
 

@@ -654,14 +654,24 @@ func (msgs Messages) StrictBreakHelp() string {
 	return Catalog.Format(msgs.locale, "strictBreakHelp", nil)
 }
 
-// System says "System"
+// General says "General"
 // in the language the app shows.
-func System() string { return In(i18n.Locale()).System() }
+func General() string { return In(i18n.Locale()).General() }
 
-// System says "System"
+// General says "General"
 // in the language of msgs.
-func (msgs Messages) System() string {
-	return Catalog.Format(msgs.locale, "system", nil)
+func (msgs Messages) General() string {
+	return Catalog.Format(msgs.locale, "general", nil)
+}
+
+// AboutAndUpdates says "About & updates"
+// in the language the app shows.
+func AboutAndUpdates() string { return In(i18n.Locale()).AboutAndUpdates() }
+
+// AboutAndUpdates says "About & updates"
+// in the language of msgs.
+func (msgs Messages) AboutAndUpdates() string {
+	return Catalog.Format(msgs.locale, "aboutAndUpdates", nil)
 }
 
 // MenuBarCountdown says "Menu bar countdown"

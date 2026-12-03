@@ -33,13 +33,18 @@ func TestActiveScheduleEditor(t *testing.T) {
 		}
 		return field.Bounds
 	}
+	var columnX []float32
 	for _, label := range []string{m.ScheduleStart(), m.ScheduleEnd()} {
-		caption, ok := tt.Find(label)
+		row, ok := tt.Find(label)
 		hour := hourSegment(label)
 		middle := hour.Y + hour.H/2
-		if !ok || hour.X <= caption.X+caption.W || middle < caption.Y || middle > caption.Y+caption.H {
-			t.Fatalf("time input must sit beside its label: %q, label=%+v, hours=%+v", label, caption, hour)
+		if !ok || hour.X <= row.X || middle < row.Y || middle > row.Y+row.H {
+			t.Fatalf("time input must sit beside its label: %q, label=%+v, hours=%+v", label, row, hour)
 		}
+		columnX = append(columnX, hour.X)
+	}
+	if columnX[0] != columnX[1] {
+		t.Fatalf("start and end time inputs must share the form's control column: %v", columnX)
 	}
 	focusHours := func(label string) {
 		hour := hourSegment(label)

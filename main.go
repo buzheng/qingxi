@@ -2,6 +2,7 @@ package main
 
 import (
 	_ "embed"
+	"encoding/json"
 	"flag"
 	"log"
 	"os"
@@ -15,6 +16,21 @@ import (
 
 //go:embed resources/tray.png
 var trayIcon []byte
+
+//go:embed mygo.json
+var projectConfig []byte
+
+// configVersion reads the version from mygo.json; `go run` builds carry no
+// package version, while `mygo build` injects one.
+func configVersion(config []byte) string {
+	var project struct {
+		Version string `json:"version"`
+	}
+	if json.Unmarshal(config, &project) != nil {
+		return ""
+	}
+	return project.Version
+}
 
 func main() {
 	cli := locales.In(locales.Catalog.Source())
@@ -31,6 +47,9 @@ func main() {
 		log.Fatal(err)
 	}
 	mygo.App.SetName(cli.AppName())
+	if mygo.App.Version() == "" {
+		mygo.App.SetVersion(configVersion(projectConfig))
+	}
 	mygo.App.SetPath(mygo.PathUserData, dir)
 	mygo.App.SetActivationPolicy(mygo.ActivationPolicyAccessory)
 	mygo.App.WhenReady(func() {

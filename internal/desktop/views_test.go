@@ -283,6 +283,28 @@ func TestSettingsAndAlertActions(t *testing.T) {
 	}
 }
 
+func TestSettingsSectionsGroupGeneralAndUpdates(t *testing.T) {
+	a := testApp(t)
+	m := a.messages()
+	tt := ui.NewTester(a.settingsView, 680, 1400)
+	find := func(label string) ui.Rect {
+		t.Helper()
+		r, ok := tt.Find(label)
+		if !ok {
+			t.Fatalf("missing %q: %v", label, tt.Texts())
+		}
+		return r
+	}
+	general, language, autostart := find(m.General()), find(m.Language()), find(m.LaunchAtLogin())
+	about, version, check, autoCheck := find(m.AboutAndUpdates()), find(m.CurrentVersion()), find(m.CheckForUpdates()), find(m.AutoCheckUpdates())
+	if !(general.Y < language.Y && language.Y < autostart.Y && autostart.Y < about.Y && about.Y < version.Y && version.Y < autoCheck.Y) {
+		t.Fatalf("settings sections out of order: general=%v language=%v autostart=%v about=%v version=%v autoCheck=%v", general, language, autostart, about, version, autoCheck)
+	}
+	if check.X <= version.X || math.Abs(float64(check.Y+check.H/2-version.Y-version.H/2)) > 16 || check.W > 300 {
+		t.Fatalf("check for updates must be a compact button beside the version: version=%v check=%v", version, check)
+	}
+}
+
 func TestSettingsStatusDoesNotMoveControlsAndWorkIntervalSteps(t *testing.T) {
 	a := testApp(t)
 	a.page = "settings"
