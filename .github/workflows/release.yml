@@ -115,7 +115,7 @@ jobs:
               throw "QingXi.exe is missing for Windows $arch."
             }
             $files = Get-ChildItem -LiteralPath $package -Force | Where-Object Name -NotMatch '^(update-windows-.*\.json|qingxi-.*\.tar\.gz)$'
-            $zip = [IO.Path]::GetFullPath("build/release/QingXi-$env:RELEASE_TAG-windows-$($targets[$arch]).zip")
+            $zip = Join-Path (Get-Location).Path "build/release/QingXi-$env:RELEASE_TAG-windows-$($targets[$arch]).zip"
             tar -a -cf $zip -C $package @($files.Name)
           }
 
