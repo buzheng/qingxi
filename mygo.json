@@ -1,7 +1,7 @@
 {
   "name": "QingXi",
   "identifier": "app.qingxi",
-  "version": "0.1.1",
+  "version": "0.1.2",
   "updates": {
     "github": "buzheng/qingxi",
     "publicKey": "WWMVQRlXyqCUq7QQ+oMgPOqT9aDAPXTmOLQ9cT0ZBcQ=",
