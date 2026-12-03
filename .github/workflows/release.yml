@@ -98,7 +98,7 @@ jobs:
             Copy-Item -LiteralPath $files.FullName -Destination $destination.FullName
           }
 
-      - name: Package Windows ZIPs
+      - name: Package Windows downloads
         if: matrix.goos == 'windows'
         shell: pwsh
         env:
@@ -106,7 +106,7 @@ jobs:
           MYGO_UPDATER_PRIVATE_KEY: ${{ github.event_name == 'push' && secrets.MYGO_UPDATER_PRIVATE_KEY || '' }}
         run: |
           $PSNativeCommandUseErrorActionPreference = $true
-          go tool mygo build -skip-installer -version $env:RELEASE_TAG -o build/package -platform 'windows/amd64,windows/arm64'
+          go tool mygo build -version $env:RELEASE_TAG -o build/package -platform 'windows/amd64,windows/arm64'
           New-Item -ItemType Directory -Path build/release -Force | Out-Null
           $targets = @{ amd64 = 'x64'; arm64 = 'arm64' }
           foreach ($arch in $targets.Keys) {
@@ -114,23 +114,35 @@ jobs:
             if (!(Test-Path -LiteralPath "$package/QingXi.exe" -PathType Leaf)) {
               throw "QingXi.exe is missing for Windows $arch."
             }
-            $files = Get-ChildItem -LiteralPath $package -Force | Where-Object Name -NotMatch '^(update-windows-.*\.json|qingxi-.*\.tar\.gz)$'
-            $zip = Join-Path (Get-Location).Path "build/release/QingXi-$env:RELEASE_TAG-windows-$($targets[$arch]).zip"
+            $version = $env:RELEASE_TAG.Substring(1)
+            $setup = "qingxi-setup-$version-$arch.exe"
+            $download = "build/release/QingXi-$env:RELEASE_TAG-windows-$($targets[$arch])"
+            Copy-Item -LiteralPath "$package/QingXi.exe" -Destination "$download.exe"
+            Copy-Item -LiteralPath "$package/$setup" -Destination "$download-setup.exe"
+
+            $files = Get-ChildItem -LiteralPath $package -Force |
+              Where-Object Name -NotIn @($setup, 'install.ps1', "update-windows-$arch.json", "qingxi-$version-windows-$arch.tar.gz")
+            $zip = Join-Path (Get-Location).Path "$download.zip"
             tar -a -cf $zip -C $package @($files.Name)
           }
+          $notices = Join-Path (Get-Location).Path "build/release/QingXi-$env:RELEASE_TAG-windows-licenses.zip"
+          tar -a -cf $notices -C resources LICENSE third-party-licenses
 
-      - name: Package macOS ZIP
+      - name: Package macOS downloads
         if: matrix.goos == 'darwin'
         shell: bash
         env:
           CGO_ENABLED: '0'
           MYGO_UPDATER_PRIVATE_KEY: ${{ github.event_name == 'push' && secrets.MYGO_UPDATER_PRIVATE_KEY || '' }}
         run: |
-          go tool mygo build -skip-dmg -version "$RELEASE_TAG" -o build/package -platform darwin/universal
+          go tool mygo build -version "$RELEASE_TAG" -o build/package -platform darwin/universal
           app=build/package/darwin-universal/QingXi.app
           lipo "$app/Contents/MacOS/QingXi" -verify_arch arm64 x86_64
           codesign --verify --deep --strict "$app"
+          dmg="build/package/darwin-universal/qingxi-${RELEASE_TAG#v}.dmg"
+          hdiutil verify "$dmg"
           mkdir -p build/macos-release build/release
+          cp "$dmg" "build/release/QingXi-$RELEASE_TAG-macos-universal.dmg"
           mv "$app" build/macos-release/
           cp LICENSE build/macos-release/
           cp -R resources/third-party-licenses build/macos-release/
@@ -184,8 +196,14 @@ jobs:
           tag="$GITHUB_REF_NAME"
           packages=(
             "QingXi-$tag-windows-x64.zip"
+            "QingXi-$tag-windows-x64.exe"
+            "QingXi-$tag-windows-x64-setup.exe"
             "QingXi-$tag-windows-arm64.zip"
+            "QingXi-$tag-windows-arm64.exe"
+            "QingXi-$tag-windows-arm64-setup.exe"
+            "QingXi-$tag-windows-licenses.zip"
             "QingXi-$tag-macos-universal.zip"
+            "QingXi-$tag-macos-universal.dmg"
           )
           version="${tag#v}"
           for target in windows-amd64 windows-arm64 darwin-universal; do
@@ -208,7 +226,7 @@ jobs:
             fi
             gh release upload "$tag" --clobber "${assets[@]}"
           else
-            notes=$'Windows 附件是便携 ZIP，解压后运行 QingXi.exe。\n\nmacOS 附件是使用本地临时签名的通用测试包，尚未完成 Apple 公证。'
+            notes=$'Windows 可选 setup.exe 安装器、直接运行的单文件 EXE 或便携 ZIP。安装器和完整便携 ZIP 支持应用内升级。Windows 单文件 EXE 的许可声明见 windows-licenses.zip。\n\nmacOS 可选通用 DMG 或 ZIP，应用使用 ad hoc 签名，尚未完成 Apple 公证。'
             notes="$notes"$'\n\n'"$(jq -r '.notes // empty' update-windows-amd64.json)"
             gh release create "$tag" --verify-tag --draft --title "QingXi $tag" --generate-notes --notes "$notes" "${assets[@]}"
           fi

@@ -3,6 +3,8 @@ package desktop
 import (
 	"context"
 	"errors"
+	"os"
+	"path/filepath"
 	"testing"
 	"time"
 
@@ -34,6 +36,27 @@ func receiveUpdateEvent[T any](t *testing.T, events <-chan T) T {
 		t.Fatal("timed out waiting for update worker")
 		var zero T
 		return zero
+	}
+}
+
+func TestWindowsUpdatesRequireThePackagedExecutable(t *testing.T) {
+	dir := t.TempDir()
+	exe := filepath.Join(dir, "QingXi.exe")
+	if hasWindowsUpdateFiles(exe) {
+		t.Fatal("enabled directory updates for a standalone executable")
+	}
+	list := filepath.Join(dir, ".mygo-files")
+	if err := os.WriteFile(list, []byte("Other.exe\r\n"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	if hasWindowsUpdateFiles(exe) {
+		t.Fatal("accepted another app's installed file list")
+	}
+	if err := os.WriteFile(list, []byte("LICENSE\r\nQingXi.exe\r\n"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	if !hasWindowsUpdateFiles(exe) || hasWindowsUpdateFiles(filepath.Join(dir, "QingXi-v0.1.1-windows-x64.exe")) {
+		t.Fatal("expected only the packaged executable to support in-place updates")
 	}
 }
 

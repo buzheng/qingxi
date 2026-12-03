@@ -4,10 +4,10 @@
 
 ### 构建和打包
 
-以下命令在 macOS 上构建兼容 Intel 与 Apple Silicon 的通用应用包。
+以下命令在 macOS 上构建兼容 Intel 与 Apple Silicon 的通用应用包和 DMG。
 
 ```sh
-CGO_ENABLED=0 go tool mygo build -skip-dmg -o build/package -platform darwin/universal
+CGO_ENABLED=0 go tool mygo build -o build/package -platform darwin/universal
 ```
 
 在 Windows 上可以通过 PowerShell 构建 x64 和 ARM64 版本。
@@ -25,16 +25,16 @@ $env:CGO_ENABLED = $previousCgo
 
 ### 发布版本
 
-推送形如 `v0.1.1` 的版本标签后，[Release 工作流](.github/workflows/release.yml)会运行 Windows 和 macOS 检查。它把三个 ZIP、三份签名更新包及清单、SHA-256 校验值和发布说明加入 Release 草稿。发版前在 `CHANGELOG.md` 新增同版本标题和更新说明。
+推送形如 `v0.1.1` 的版本标签后，[Release 工作流](.github/workflows/release.yml)会运行 Windows 和 macOS 检查。它把 Windows x64 和 ARM64 的单文件 EXE、NSIS Setup 与便携 ZIP，macOS 通用 DMG 与 ZIP，以及签名更新附件和 SHA-256 校验值加入 Release 草稿。发版前在 `CHANGELOG.md` 新增同版本标题和更新说明。
 
 ```sh
 git tag v0.1.1
 git push origin v0.1.1
 ```
 
-也可以在 GitHub Actions 的 Release 页面手动运行。手动运行使用 `mygo.json` 的版本生成测试 ZIP，可在运行详情的 Artifacts 中下载。标签构建使用 `MYGO_UPDATER_PRIVATE_KEY` Secret 对更新包签名。私钥由维护者单独备份，`mygo.json` 保存对应公钥。
+也可以在 GitHub Actions 的 Release 页面手动运行。手动运行使用 `mygo.json` 的版本生成测试下载包，可在运行详情的 Artifacts 中下载。标签构建使用 `MYGO_UPDATER_PRIVATE_KEY` Secret 对更新包签名。私钥由维护者单独备份，`mygo.json` 保存对应公钥。
 
-Windows ZIP 是便携包。请解压到独立、可写的目录并运行 `QingXi.exe`。macOS ZIP 包含 ad hoc 签名的通用应用包。发版前在实机验证浏览器下载、打开、两版升级和重启，再点击 **Publish release**。现有 `v0.1.0` 用户需手动更换一次，启用更新的版本可从托盘检查升级。
+Windows 单文件 EXE 可直接运行，升级时重新下载最新版 EXE。需要应用内升级时可选择 Setup 安装器，或把完整便携 ZIP 解压到独立、可写的目录后运行 `QingXi.exe`。Windows 单文件 EXE 的许可声明位于发布的 `windows-licenses.zip`。macOS DMG 和 ZIP 包含 ad hoc 签名的通用应用包，从 DMG 使用时先将轻息拖入应用程序目录。发版前在实机验证浏览器下载、打开、两版升级和重启，再点击 **Publish release**。现有 `v0.1.0` 用户需手动更换一次，启用更新的版本可从托盘检查升级。
 
 ### 测试和截图
 

@@ -3,6 +3,9 @@ package desktop
 import (
 	"context"
 	"errors"
+	"os"
+	"path/filepath"
+	"runtime"
 	"strings"
 	"time"
 
@@ -46,8 +49,13 @@ type updateState struct {
 }
 
 func newUpdateState(now time.Time) updateState {
+	enabled := true
+	if runtime.GOOS == "windows" {
+		exe, err := os.Executable()
+		enabled = err == nil && hasWindowsUpdateFiles(exe)
+	}
 	return updateState{
-		enabled: mygo.Updater.Enabled(), nextCheck: now.Add(10 * time.Second),
+		enabled: enabled && mygo.Updater.Enabled(), nextCheck: now.Add(10 * time.Second),
 		dispatch: mygo.RunOnMain, relaunch: func() { mygo.App.Relaunch() },
 		check: func(ctx context.Context) (*updateOffer, error) {
 			update, err := mygo.Updater.Check(ctx)
@@ -60,6 +68,23 @@ func newUpdateState(now time.Time) updateState {
 			}, nil
 		},
 	}
+}
+
+// MyGo applies updates to the executable's whole directory on Windows.
+func hasWindowsUpdateFiles(exe string) bool {
+	if !strings.EqualFold(filepath.Base(exe), "QingXi.exe") {
+		return false
+	}
+	list, err := os.ReadFile(filepath.Join(filepath.Dir(exe), ".mygo-files"))
+	if err != nil {
+		return false
+	}
+	for _, name := range strings.Split(string(list), "\n") {
+		if strings.EqualFold(strings.TrimSpace(name), "QingXi.exe") {
+			return true
+		}
+	}
+	return false
 }
 
 func (a *App) tickUpdate(now time.Time) {
