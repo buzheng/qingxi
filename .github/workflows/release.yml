@@ -50,6 +50,17 @@ jobs:
           }
           "RELEASE_TAG=$tag" >> $env:GITHUB_ENV
 
+      - name: Require update signing key
+        if: github.event_name == 'push'
+        shell: bash
+        env:
+          MYGO_UPDATER_PRIVATE_KEY: ${{ secrets.MYGO_UPDATER_PRIVATE_KEY }}
+        run: |
+          if [[ -z "$MYGO_UPDATER_PRIVATE_KEY" ]]; then
+            echo 'Missing MYGO_UPDATER_PRIVATE_KEY for this release.' >&2
+            exit 1
+          fi
+
       - name: Run checks
         shell: pwsh
         run: |
@@ -65,9 +76,10 @@ jobs:
           CGO_ENABLED: '0'
         run: |
           $PSNativeCommandUseErrorActionPreference = $true
-          $notices = 'build/third-party-licenses'
+          $notices = 'resources/third-party-licenses'
           New-Item -ItemType Directory -Path "$notices/go" -Force | Out-Null
           Copy-Item -LiteralPath 'resources/licenses/LUCIDE.txt' -Destination $notices
+          Copy-Item -LiteralPath LICENSE -Destination resources/LICENSE
           $goRoot = go env GOROOT
           Copy-Item -LiteralPath "$goRoot/LICENSE", "$goRoot/PATENTS" -Destination "$notices/go"
 
@@ -91,6 +103,7 @@ jobs:
         shell: pwsh
         env:
           CGO_ENABLED: '0'
+          MYGO_UPDATER_PRIVATE_KEY: ${{ github.event_name == 'push' && secrets.MYGO_UPDATER_PRIVATE_KEY || '' }}
         run: |
           $PSNativeCommandUseErrorActionPreference = $true
           go tool mygo build -skip-installer -version $env:RELEASE_TAG -o build/package -platform 'windows/amd64,windows/arm64'
@@ -101,10 +114,9 @@ jobs:
             if (!(Test-Path -LiteralPath "$package/QingXi.exe" -PathType Leaf)) {
               throw "QingXi.exe is missing for Windows $arch."
             }
-            Copy-Item -LiteralPath LICENSE -Destination $package
-            Copy-Item -LiteralPath build/third-party-licenses -Destination $package -Recurse
-            $zip = "build/release/QingXi-$env:RELEASE_TAG-windows-$($targets[$arch]).zip"
-            Compress-Archive -Path "$package/*" -DestinationPath $zip
+            $files = Get-ChildItem -LiteralPath $package -Force | Where-Object Name -NotMatch '^(update-windows-.*\.json|qingxi-.*\.tar\.gz)$'
+            $zip = [IO.Path]::GetFullPath("build/release/QingXi-$env:RELEASE_TAG-windows-$($targets[$arch]).zip")
+            tar -a -cf $zip -C $package @($files.Name)
           }
 
       - name: Package macOS ZIP
@@ -112,6 +124,7 @@ jobs:
         shell: bash
         env:
           CGO_ENABLED: '0'
+          MYGO_UPDATER_PRIVATE_KEY: ${{ github.event_name == 'push' && secrets.MYGO_UPDATER_PRIVATE_KEY || '' }}
         run: |
           go tool mygo build -skip-dmg -version "$RELEASE_TAG" -o build/package -platform darwin/universal
           app=build/package/darwin-universal/QingXi.app
@@ -120,14 +133,27 @@ jobs:
           mkdir -p build/macos-release build/release
           mv "$app" build/macos-release/
           cp LICENSE build/macos-release/
-          cp -R build/third-party-licenses build/macos-release/
+          cp -R resources/third-party-licenses build/macos-release/
           ditto -c -k --sequesterRsrc build/macos-release "build/release/QingXi-$RELEASE_TAG-macos-universal.zip"
+
+      - name: Collect signed update assets
+        if: github.event_name == 'push'
+        shell: pwsh
+        env:
+          GOOS: ${{ matrix.goos }}
+        run: |
+          $version = $env:RELEASE_TAG.Substring(1)
+          $targets = if ($env:GOOS -eq 'windows') { 'windows-amd64', 'windows-arm64' } else { 'darwin-universal' }
+          foreach ($target in $targets) {
+            $folder = "build/package/$target"
+            Copy-Item -LiteralPath "$folder/update-$target.json", "$folder/qingxi-$version-$target.tar.gz" -Destination build/release
+          }
 
       - name: Upload packages
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: release-${{ matrix.goos }}
-          path: build/release/*.zip
+          path: build/release/
           if-no-files-found: error
           compression-level: 0
           overwrite: true
@@ -161,6 +187,17 @@ jobs:
             "QingXi-$tag-windows-arm64.zip"
             "QingXi-$tag-macos-universal.zip"
           )
+          version="${tag#v}"
+          for target in windows-amd64 windows-arm64 darwin-universal; do
+            manifest="update-$target.json"
+            archive="qingxi-$version-$target.tar.gz"
+            size=$(stat --format=%s "$archive")
+            url="https://github.com/$GH_REPO/releases/download/$tag/$archive"
+            jq -e --arg version "$version" --arg url "$url" --argjson size "$size" \
+              '.version == $version and .url == $url and .size == $size and (.signature | type == "string" and length > 0)' \
+              "$manifest" > /dev/null
+            packages+=("$manifest" "$archive")
+          done
           sha256sum "${packages[@]}" > SHA256SUMS.txt
           assets=("${packages[@]}" SHA256SUMS.txt)
 
@@ -172,5 +209,6 @@ jobs:
             gh release upload "$tag" --clobber "${assets[@]}"
           else
             notes=$'Windows 附件是便携 ZIP，解压后运行 QingXi.exe。\n\nmacOS 附件是使用本地临时签名的通用测试包，尚未完成 Apple 公证。'
+            notes="$notes"$'\n\n'"$(jq -r '.notes // empty' update-windows-amd64.json)"
             gh release create "$tag" --verify-tag --draft --title "QingXi $tag" --generate-notes --notes "$notes" "${assets[@]}"
           fi

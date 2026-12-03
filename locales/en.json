@@ -21,6 +21,52 @@
   "pauseDuration": "Pause duration",
   "pauseFor": "Pause for",
   "settings": "Settings",
+  "softwareUpdate": "Software update",
+  "currentVersion": "Current version",
+  "autoCheckUpdates": "Automatically check for updates",
+  "checkForUpdates": "Check for updates",
+  "checkingForUpdates": "Checking for updates…",
+  "noUpdateAvailable": "QingXi is up to date.",
+  "updateAvailable": "Version {version} is available",
+  "@updateAvailable": {
+    "placeholders": {
+      "version": {
+        "type": "String"
+      }
+    }
+  },
+  "installUpdate": "Install update",
+  "updateLater": "Later",
+  "installingUpdate": "Downloading and installing the update…",
+  "updateReady": "Version {version} is ready. It will take effect the next time QingXi starts.",
+  "@updateReady": {
+    "placeholders": {
+      "version": {
+        "type": "String"
+      }
+    }
+  },
+  "restartQingXi": "Restart QingXi",
+  "updateOnNextLaunch": "Apply on next launch",
+  "updateAfterRest": "This action is available when the break ends.",
+  "updateCheckFailed": "Could not check for updates. {detail}",
+  "@updateCheckFailed": {
+    "placeholders": {
+      "detail": {
+        "type": "String"
+      }
+    }
+  },
+  "updateInstallFailed": "Could not install the update. {detail}",
+  "@updateInstallFailed": {
+    "placeholders": {
+      "detail": {
+        "type": "String"
+      }
+    }
+  },
+  "updatesUnavailable": "This copy cannot update itself. Get the latest version from GitHub Releases.",
+  "openReleases": "Open GitHub Releases",
   "breakSchedule": "Break schedule",
   "activeSchedule": "Active hours",
   "scheduleDays": "Days",

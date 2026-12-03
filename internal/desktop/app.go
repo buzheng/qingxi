@@ -41,6 +41,7 @@ type App struct {
 	quitting           bool
 	tone               *audio.Sound
 	syncQueued         bool
+	updates            updateState
 }
 
 func Start(dir string, icon []byte, show bool) error {
@@ -122,7 +123,13 @@ func Start(dir string, icon []byte, show bool) error {
 		native.EndPresentation()
 	})
 	stop := make(chan struct{})
-	mygo.App.OnQuit(func() { close(stop); cleanup() })
+	mygo.App.OnQuit(func() {
+		close(stop)
+		if a.updates.cancel != nil {
+			a.updates.cancel()
+		}
+		cleanup()
+	})
 	inactive := func(reason string, on bool) { a.act(func() error { return e.SetInactive(reason, on) }) }
 	mygo.Power.OnLockScreen(func() { inactive("locked", true) })
 	mygo.Power.OnUnlockScreen(func() { inactive("locked", false) })
@@ -143,6 +150,7 @@ func Start(dir string, icon []byte, show bool) error {
 	if err = e.StartWork(); err != nil {
 		return err
 	}
+	a.updates = newUpdateState(time.Now())
 	a.applyLocale()
 	a.sync()
 	if show {
@@ -155,7 +163,7 @@ func Start(dir string, icon []byte, show bool) error {
 			select {
 			case <-stop:
 				return
-			case <-ticker.C:
+			case now := <-ticker.C:
 				mygo.RunOnMain(func() {
 					if a.quitting {
 						return
@@ -171,6 +179,7 @@ func Start(dir string, icon []byte, show bool) error {
 						log.Print(err)
 					}
 					a.sync()
+					a.tickUpdate(now)
 				})
 			}
 		}
@@ -216,6 +225,7 @@ func (a *App) show(page string) {
 }
 func (a *App) sync() {
 	a.syncRestWindows()
+	a.syncUpdate()
 	a.syncAlert()
 	a.refreshMenu()
 	a.refreshStatus()
@@ -503,6 +513,7 @@ func (a *App) buildTrayMenu() *mygo.Menu {
 		mygo.Separator(),
 		item(a.messages().OpenQingXi(), func() { a.show("home") }),
 		item(a.messages().MenuSettings(), func() { a.show("settings") }),
+		item(a.messages().CheckForUpdates(), func() { a.checkForUpdates(true) }),
 		mygo.Separator(),
 		item(a.messages().QuitQingXi(), func() { a.quitting = true; mygo.App.Quit() }),
 	)

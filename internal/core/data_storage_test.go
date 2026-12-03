@@ -38,3 +38,21 @@ func TestOpenPreservesExistingSettingsAndOtherFiles(t *testing.T) {
 		}
 	}
 }
+
+func TestOldSettingsEnableAutomaticUpdateChecks(t *testing.T) {
+	dir := t.TempDir()
+	must(t, os.WriteFile(filepath.Join(dir, "settings.json"), []byte(`{"workMinutes":25}`), 0600))
+	e, err := Open(dir, time.Now, "en")
+	must(t, err)
+	if !e.Settings.AutoCheckUpdates || e.Settings.WorkMinutes != 25 {
+		t.Fatalf("unexpected migrated settings: %+v", e.Settings)
+	}
+	s := e.Settings
+	s.AutoCheckUpdates = false
+	must(t, e.UpdateSettings(s))
+	e, err = Open(dir, time.Now, "en")
+	must(t, err)
+	if e.Settings.AutoCheckUpdates {
+		t.Fatal("explicit opt-out was lost on restart")
+	}
+}

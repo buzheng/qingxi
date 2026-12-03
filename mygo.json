@@ -1,7 +1,12 @@
 {
   "name": "QingXi",
   "identifier": "app.qingxi",
-  "version": "0.1.0",
+  "version": "0.1.1",
+  "updates": {
+    "github": "buzheng/qingxi",
+    "publicKey": "WWMVQRlXyqCUq7QQ+oMgPOqT9aDAPXTmOLQ9cT0ZBcQ=",
+    "deltas": 0
+  },
   "macos": {
     "minimumSystemVersion": "12.0"
   },

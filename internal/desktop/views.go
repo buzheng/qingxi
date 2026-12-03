@@ -9,6 +9,8 @@ import (
 	"time"
 	"unicode/utf8"
 
+	"github.com/egoist/mygo"
+
 	"github.com/egoist/mygo/ui"
 	"qingxi-mygo/internal/core"
 	"qingxi-mygo/locales"
@@ -27,6 +29,8 @@ func (a *App) view(c *ui.Context) {
 					switch a.page {
 					case "settings":
 						a.settingsView(c)
+					case "updates":
+						a.updatesView(c)
 					case "reminders":
 						a.remindersView(c)
 					case "editor":
@@ -67,6 +71,8 @@ func (a *App) sidebar(c *ui.Context) {
 		selected := a.page
 		if selected == "editor" {
 			selected = "reminders"
+		} else if selected == "updates" {
+			selected = "settings"
 		}
 		ui.Sidebar(c.Key("navigation"), &selected, func() {
 			for _, tab := range []struct{ id, label, icon string }{
@@ -224,6 +230,14 @@ func (a *App) settingsView(c *ui.Context) {
 				countdown := s.ShowTrayCountdown
 				a.toggle(c, "tray-countdown", a.messages().MenuBarCountdown(), &countdown, func() { s.ShowTrayCountdown = countdown; a.changeSettings(s) })
 			}
+			a.field(c, a.messages().CurrentVersion(), func() { ui.Text(c, mygo.App.Version()) })
+			autoCheck := s.AutoCheckUpdates
+			a.toggle(c, "auto-check-updates", a.messages().AutoCheckUpdates(), &autoCheck, func() {
+				next := a.settingsDraft
+				next.AutoCheckUpdates = autoCheck
+				a.changeSettings(next)
+			})
+			ui.Button(c, a.messages().CheckForUpdates()).OnClick(func() { a.checkForUpdates(true) })
 			autostart := s.AutoStart
 			a.toggle(c, "autostart", a.messages().LaunchAtLogin(), &autostart, func() { s.AutoStart = autostart; a.changeSettings(s) })
 			tags := append([]string{"system"}, locales.Catalog.Languages()...)

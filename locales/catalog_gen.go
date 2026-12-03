@@ -244,6 +244,186 @@ func (msgs Messages) Settings() string {
 	return Catalog.Format(msgs.locale, "settings", nil)
 }
 
+// SoftwareUpdate says "Software update"
+// in the language the app shows.
+func SoftwareUpdate() string { return In(i18n.Locale()).SoftwareUpdate() }
+
+// SoftwareUpdate says "Software update"
+// in the language of msgs.
+func (msgs Messages) SoftwareUpdate() string {
+	return Catalog.Format(msgs.locale, "softwareUpdate", nil)
+}
+
+// CurrentVersion says "Current version"
+// in the language the app shows.
+func CurrentVersion() string { return In(i18n.Locale()).CurrentVersion() }
+
+// CurrentVersion says "Current version"
+// in the language of msgs.
+func (msgs Messages) CurrentVersion() string {
+	return Catalog.Format(msgs.locale, "currentVersion", nil)
+}
+
+// AutoCheckUpdates says "Automatically check for updates"
+// in the language the app shows.
+func AutoCheckUpdates() string { return In(i18n.Locale()).AutoCheckUpdates() }
+
+// AutoCheckUpdates says "Automatically check for updates"
+// in the language of msgs.
+func (msgs Messages) AutoCheckUpdates() string {
+	return Catalog.Format(msgs.locale, "autoCheckUpdates", nil)
+}
+
+// CheckForUpdates says "Check for updates"
+// in the language the app shows.
+func CheckForUpdates() string { return In(i18n.Locale()).CheckForUpdates() }
+
+// CheckForUpdates says "Check for updates"
+// in the language of msgs.
+func (msgs Messages) CheckForUpdates() string {
+	return Catalog.Format(msgs.locale, "checkForUpdates", nil)
+}
+
+// CheckingForUpdates says "Checking for updates…"
+// in the language the app shows.
+func CheckingForUpdates() string { return In(i18n.Locale()).CheckingForUpdates() }
+
+// CheckingForUpdates says "Checking for updates…"
+// in the language of msgs.
+func (msgs Messages) CheckingForUpdates() string {
+	return Catalog.Format(msgs.locale, "checkingForUpdates", nil)
+}
+
+// NoUpdateAvailable says "QingXi is up to date."
+// in the language the app shows.
+func NoUpdateAvailable() string { return In(i18n.Locale()).NoUpdateAvailable() }
+
+// NoUpdateAvailable says "QingXi is up to date."
+// in the language of msgs.
+func (msgs Messages) NoUpdateAvailable() string {
+	return Catalog.Format(msgs.locale, "noUpdateAvailable", nil)
+}
+
+// UpdateAvailable says "Version {version} is available"
+// in the language the app shows.
+func UpdateAvailable(version string) string { return In(i18n.Locale()).UpdateAvailable(version) }
+
+// UpdateAvailable says "Version {version} is available"
+// in the language of msgs.
+func (msgs Messages) UpdateAvailable(version string) string {
+	return Catalog.Format(msgs.locale, "updateAvailable", map[string]any{"version": version})
+}
+
+// InstallUpdate says "Install update"
+// in the language the app shows.
+func InstallUpdate() string { return In(i18n.Locale()).InstallUpdate() }
+
+// InstallUpdate says "Install update"
+// in the language of msgs.
+func (msgs Messages) InstallUpdate() string {
+	return Catalog.Format(msgs.locale, "installUpdate", nil)
+}
+
+// UpdateLater says "Later"
+// in the language the app shows.
+func UpdateLater() string { return In(i18n.Locale()).UpdateLater() }
+
+// UpdateLater says "Later"
+// in the language of msgs.
+func (msgs Messages) UpdateLater() string {
+	return Catalog.Format(msgs.locale, "updateLater", nil)
+}
+
+// InstallingUpdate says "Downloading and installing the update…"
+// in the language the app shows.
+func InstallingUpdate() string { return In(i18n.Locale()).InstallingUpdate() }
+
+// InstallingUpdate says "Downloading and installing the update…"
+// in the language of msgs.
+func (msgs Messages) InstallingUpdate() string {
+	return Catalog.Format(msgs.locale, "installingUpdate", nil)
+}
+
+// UpdateReady says "Version {version} is ready. It will take effect the next time QingXi starts."
+// in the language the app shows.
+func UpdateReady(version string) string { return In(i18n.Locale()).UpdateReady(version) }
+
+// UpdateReady says "Version {version} is ready. It will take effect the next time QingXi starts."
+// in the language of msgs.
+func (msgs Messages) UpdateReady(version string) string {
+	return Catalog.Format(msgs.locale, "updateReady", map[string]any{"version": version})
+}
+
+// RestartQingXi says "Restart QingXi"
+// in the language the app shows.
+func RestartQingXi() string { return In(i18n.Locale()).RestartQingXi() }
+
+// RestartQingXi says "Restart QingXi"
+// in the language of msgs.
+func (msgs Messages) RestartQingXi() string {
+	return Catalog.Format(msgs.locale, "restartQingXi", nil)
+}
+
+// UpdateOnNextLaunch says "Apply on next launch"
+// in the language the app shows.
+func UpdateOnNextLaunch() string { return In(i18n.Locale()).UpdateOnNextLaunch() }
+
+// UpdateOnNextLaunch says "Apply on next launch"
+// in the language of msgs.
+func (msgs Messages) UpdateOnNextLaunch() string {
+	return Catalog.Format(msgs.locale, "updateOnNextLaunch", nil)
+}
+
+// UpdateAfterRest says "This action is available when the break ends."
+// in the language the app shows.
+func UpdateAfterRest() string { return In(i18n.Locale()).UpdateAfterRest() }
+
+// UpdateAfterRest says "This action is available when the break ends."
+// in the language of msgs.
+func (msgs Messages) UpdateAfterRest() string {
+	return Catalog.Format(msgs.locale, "updateAfterRest", nil)
+}
+
+// UpdateCheckFailed says "Could not check for updates. {detail}"
+// in the language the app shows.
+func UpdateCheckFailed(detail string) string { return In(i18n.Locale()).UpdateCheckFailed(detail) }
+
+// UpdateCheckFailed says "Could not check for updates. {detail}"
+// in the language of msgs.
+func (msgs Messages) UpdateCheckFailed(detail string) string {
+	return Catalog.Format(msgs.locale, "updateCheckFailed", map[string]any{"detail": detail})
+}
+
+// UpdateInstallFailed says "Could not install the update. {detail}"
+// in the language the app shows.
+func UpdateInstallFailed(detail string) string { return In(i18n.Locale()).UpdateInstallFailed(detail) }
+
+// UpdateInstallFailed says "Could not install the update. {detail}"
+// in the language of msgs.
+func (msgs Messages) UpdateInstallFailed(detail string) string {
+	return Catalog.Format(msgs.locale, "updateInstallFailed", map[string]any{"detail": detail})
+}
+
+// UpdatesUnavailable says "This copy cannot update itself. Get the latest version from GitHub Releases."
+// in the language the app shows.
+func UpdatesUnavailable() string { return In(i18n.Locale()).UpdatesUnavailable() }
+
+// UpdatesUnavailable says "This copy cannot update itself. Get the latest version from GitHub Releases."
+// in the language of msgs.
+func (msgs Messages) UpdatesUnavailable() string {
+	return Catalog.Format(msgs.locale, "updatesUnavailable", nil)
+}
+
+// OpenReleases says "Open GitHub Releases"
+// in the language the app shows.
+func OpenReleases() string { return In(i18n.Locale()).OpenReleases() }
+
+// OpenReleases says "Open GitHub Releases"
+// in the language of msgs.
+func (msgs Messages) OpenReleases() string {
+	return Catalog.Format(msgs.locale, "openReleases", nil)
+}
+
 // BreakSchedule says "Break schedule"
 // in the language the app shows.
 func BreakSchedule() string { return In(i18n.Locale()).BreakSchedule() }

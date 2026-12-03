@@ -58,7 +58,7 @@ func TestTrayMenuOrderAndPauseDuration(t *testing.T) {
 			if runtime.GOOS != "windows" {
 				want = append(want, m.MenuBarCountdown())
 			}
-			want = append(want, m.LaunchAtLogin(), "", m.OpenQingXi(), m.MenuSettings(), "", m.QuitQingXi())
+			want = append(want, m.LaunchAtLogin(), "", m.OpenQingXi(), m.MenuSettings(), m.CheckForUpdates(), "", m.QuitQingXi())
 			if len(items) != len(want) {
 				t.Fatalf("item count: %d", len(items))
 			}
