@@ -202,5 +202,12 @@
   "statistics": "统计",
   "statisticsRange": "统计范围",
   "pauseBreaks": "暂停休息",
-  "pauseBreaksHelp": "暂停休息提醒和计时，手动恢复后继续。"
+  "pauseBreaksHelp": "暂停休息提醒和计时，手动恢复后继续。",
+  "restColorBlack": "纯黑",
+  "restColorForest": "深林墨",
+  "restColorMidnight": "午夜蓝",
+  "restColorCharcoal": "暖炭灰",
+  "restColorMist": "柔雾绿",
+  "restColorParchment": "暖纸白",
+  "homeTodaySummary": "今日已休息 {count} 次 · 共 {duration}"
 }

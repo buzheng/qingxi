@@ -200,52 +200,74 @@ func (a *App) restartUpdate() {
 }
 
 func (a *App) updatesView(c *ui.Context) {
-	m, u := a.messages(), &a.updates
-	a.heading(c, m.SoftwareUpdate())
-	a.field(c, m.CurrentVersion(), func() { ui.Text(c, mygo.App.Version()) })
-	if !u.enabled {
-		ui.Text(c, m.UpdatesUnavailable())
-		ui.Button(c, m.OpenReleases()).OnClick(func() { c.OpenURL("https://github.com/buzheng/qingxi/releases") })
-		return
-	}
-	switch u.phase {
-	case updateChecking:
-		ui.Text(c, m.CheckingForUpdates())
-	case updateCurrent:
-		ui.Text(c, m.NoUpdateAvailable())
-	case updateInstallFailed, updateAvailable:
-		a.subheading(c, m.UpdateAvailable(u.offer.version))
-		if notes := strings.TrimSpace(u.offer.notes); notes != "" {
-			markdown.View(c.Key("release-notes"), notes, nil).FillWidth()
+	m, u, t := a.messages(), &a.updates, c.Theme()
+	ui.Row(c).FillWidth().Gap(10).AlignItems(ui.Center).Children(func() {
+		iconButton(c, "back-settings", "back", m.Settings(), false).Size(32, 32).OnClick(func() { a.page = "settings" })
+		a.heading(c, m.SoftwareUpdate())
+	})
+	a.surfaceCard(c, "update-card", func() {
+		ui.Form(c, func() {
+			a.field(c, m.CurrentVersion(), func() {
+				ui.Text(c, mygo.App.Version()).FontFeatures("tnum").FontWeight(500)
+			})
+		}).FillWidth()
+		ui.Box(c).FillWidth().Height(1).Background(t.Border.Alpha(.65))
+		if !u.enabled {
+			ui.Text(c, m.UpdatesUnavailable()).TextColor(t.TextMuted).LineHeight(1.4)
+			ui.Row(c).Children(func() {
+				ui.Button(c, m.OpenReleases()).Radius(999).OnClick(func() { c.OpenURL("https://github.com/buzheng/qingxi/releases") })
+			})
+			return
 		}
-		if u.err != nil {
-			ui.Text(c, m.UpdateInstallFailed(u.err.Error())).TextColor(c.Theme().Danger)
+		switch u.phase {
+		case updateChecking:
+			ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
+				ui.Spinner(c)
+				ui.Text(c, m.CheckingForUpdates()).TextColor(t.TextMuted)
+			})
+		case updateCurrent:
+			ui.Text(c, m.NoUpdateAvailable()).TextColor(t.Accent).FontWeight(500)
+		case updateInstallFailed, updateAvailable:
+			a.subheading(c, m.UpdateAvailable(u.offer.version))
+			if notes := strings.TrimSpace(u.offer.notes); notes != "" {
+				ui.Column(c).FillWidth().Padding(12).Radius(8).Background(t.Surface).Border(1, t.Border.Alpha(.7)).Children(func() {
+					markdown.View(c.Key("release-notes"), notes, nil).FillWidth()
+				})
+			}
+			if u.err != nil {
+				ui.Text(c, m.UpdateInstallFailed(u.err.Error())).TextColor(t.Danger)
+			}
+			resting := a.Engine.HasRest()
+			if resting {
+				ui.Text(c, m.UpdateAfterRest()).TextColor(t.TextMuted)
+			}
+			ui.Row(c).Gap(8).Wrap().Children(func() {
+				ui.PrimaryButton(c, m.InstallUpdate()).Radius(999).Disabled(resting).OnClick(a.installUpdate)
+				ui.Button(c, m.UpdateLater()).Radius(999).OnClick(a.postponeUpdate)
+			})
+			return
+		case updateInstalling:
+			ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
+				ui.Spinner(c)
+				ui.Text(c, m.InstallingUpdate()).TextColor(t.TextMuted)
+			})
+			return
+		case updateReady:
+			ui.Text(c, m.UpdateReady(u.offer.version)).FontWeight(500)
+			resting := a.Engine.HasRest()
+			if resting {
+				ui.Text(c, m.UpdateAfterRest()).TextColor(t.TextMuted)
+			}
+			ui.Row(c).Gap(8).Wrap().Children(func() {
+				ui.PrimaryButton(c, m.RestartQingXi()).Radius(999).Disabled(resting).OnClick(a.restartUpdate)
+				ui.Button(c, m.UpdateOnNextLaunch()).Radius(999).OnClick(func() { a.show("settings") })
+			})
+			return
+		case updateCheckFailed:
+			ui.Text(c, m.UpdateCheckFailed(u.err.Error())).TextColor(t.Danger)
 		}
-		resting := a.Engine.HasRest()
-		if resting {
-			ui.Text(c, m.UpdateAfterRest()).TextColor(c.Theme().TextMuted)
-		}
-		ui.Row(c).Gap(8).Wrap().Children(func() {
-			ui.PrimaryButton(c, m.InstallUpdate()).Disabled(resting).OnClick(a.installUpdate)
-			ui.Button(c, m.UpdateLater()).OnClick(a.postponeUpdate)
+		ui.Row(c).Children(func() {
+			ui.Button(c, m.CheckForUpdates()).Radius(999).Disabled(u.phase == updateChecking).OnClick(func() { a.checkForUpdates(true) })
 		})
-		return
-	case updateInstalling:
-		ui.Text(c, m.InstallingUpdate())
-		return
-	case updateReady:
-		ui.Text(c, m.UpdateReady(u.offer.version))
-		resting := a.Engine.HasRest()
-		if resting {
-			ui.Text(c, m.UpdateAfterRest()).TextColor(c.Theme().TextMuted)
-		}
-		ui.Row(c).Gap(8).Wrap().Children(func() {
-			ui.PrimaryButton(c, m.RestartQingXi()).Disabled(resting).OnClick(a.restartUpdate)
-			ui.Button(c, m.UpdateOnNextLaunch()).OnClick(func() { a.show("settings") })
-		})
-		return
-	case updateCheckFailed:
-		ui.Text(c, m.UpdateCheckFailed(u.err.Error())).TextColor(c.Theme().Danger)
-	}
-	ui.Button(c, m.CheckForUpdates()).Disabled(u.phase == updateChecking).OnClick(func() { a.checkForUpdates(true) })
+	})
 }

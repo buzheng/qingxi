@@ -56,7 +56,18 @@ func Start(dir string, icon []byte, show bool) error {
 	}
 	a := &App{Engine: e, page: "home", days: 1, rests: map[int64]*mygo.Window{}, settingsDraft: e.Settings, tone: makeTone()}
 	cleanup := native.Install()
-	a.main = mygo.NewWindow(mygo.WindowOptions{Title: a.title(), Width: 820, Height: 680, MinWidth: 680, MinHeight: 520, Hidden: true, Content: ui.View(a.view)})
+	a.main = mygo.NewWindow(mygo.WindowOptions{
+		Title:          a.title(),
+		Width:          860,
+		Height:         680,
+		MinWidth:       680,
+		MinHeight:      520,
+		Hidden:         true,
+		TitleBarStyle:  mygo.TitleBarHiddenInset,
+		TitleBarHeight: 38,
+		Vibrancy:       mygo.VibrancySidebar,
+		Content:        ui.View(a.view),
+	})
 	a.main.OnClose(func(event *mygo.CloseEvent) {
 		if !a.quitting {
 			event.PreventDefault()

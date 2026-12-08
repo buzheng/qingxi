@@ -15,6 +15,7 @@ type scheduleEditor struct {
 
 func (a *App) scheduleSettings(c *ui.Context) {
 	m := a.messages()
+	t := c.Theme()
 	schedule := a.settingsDraft.ActiveSchedule
 	enabled := schedule.Enabled
 	a.toggle(c, "active-schedule", m.ActiveSchedule(), &enabled, func() {
@@ -35,9 +36,39 @@ func (a *App) scheduleSettings(c *ui.Context) {
 	}
 	draft := a.scheduleDraft
 	a.field(c, m.ScheduleDays(), func() {
-		ui.Row(c).FillWidth().Gap(8).Wrap().Children(func() {
-			for i, label := range [...]string{m.ScheduleMonday(), m.ScheduleTuesday(), m.ScheduleWednesday(), m.ScheduleThursday(), m.ScheduleFriday(), m.ScheduleSaturday(), m.ScheduleSunday()} {
-				ui.Checkbox(c.Key(i), &draft.weekdays[i], label).OnChange(a.changeSchedule)
+		ui.Row(c).FillWidth().Gap(6).Wrap().Children(func() {
+			for i, label := range [...]string{
+				m.ScheduleMonday(), m.ScheduleTuesday(), m.ScheduleWednesday(),
+				m.ScheduleThursday(), m.ScheduleFriday(), m.ScheduleSaturday(), m.ScheduleSunday(),
+			} {
+				idx := i
+				on := draft.weekdays[idx]
+				pill := ui.ButtonBase(c.Key(idx)).MinWidth(38).Height(30).Padding(0, 10).Radius(999).Center().
+					Role(ui.RoleCheckBox).Checked(on).Label(label).Tooltip(label).
+					OnClick(func() {
+						draft.weekdays[idx] = !draft.weekdays[idx]
+						a.changeSchedule()
+					})
+				textColor := t.TextMuted
+				switch {
+				case on:
+					pill.Background(t.Accent).Border(1, t.Accent)
+					textColor = t.AccentText
+				case pill.Pressed():
+					pill.Background(t.SurfacePressed).Border(1, t.Border)
+					textColor = t.Text
+				case pill.Hovered():
+					pill.Background(t.SurfaceHover).Border(1, t.Border)
+					textColor = t.Text
+				default:
+					pill.Background(t.Surface).Border(1, t.Border.Alpha(.85))
+				}
+				pill.Children(func() {
+					txt := ui.Text(c, label).FontSize(12).TextColor(textColor).MaxLines(1)
+					if on {
+						txt.FontWeight(600)
+					}
+				})
 			}
 		})
 	})
@@ -48,15 +79,17 @@ func (a *App) scheduleSettings(c *ui.Context) {
 		})
 	}).FillWidth()
 	ui.Field(c.Key("schedule-end"), m.ScheduleEnd(), func() {
-		ui.Row(c).Gap(12).AlignItems(ui.Center).Children(func() {
+		ui.Row(c).Gap(10).AlignItems(ui.Center).Children(func() {
 			ui.TimeInput(c.Key("time"), &draft.end).Label(m.ScheduleEnd()).OnChange(a.changeSchedule)
 			if candidate.Validate() == nil && candidate.StartMinute > candidate.EndMinute {
-				ui.Text(c, m.ScheduleEndsNextDay()).TextColor(c.Theme().TextMuted)
+				ui.Box(c).Padding(3, 9).Radius(999).Background(t.Accent.Alpha(.12)).Border(1, t.Accent.Alpha(.25)).Children(func() {
+					ui.Text(c, m.ScheduleEndsNextDay()).FontSize(11.5).FontWeight(500).TextColor(t.Accent).MaxLines(1)
+				})
 			}
 		})
 	}).FillWidth()
 	if err := candidate.Validate(); err != nil {
-		ui.Text(c, locales.ErrorText(a.Engine.Locale(), err)).TextColor(c.Theme().Danger).Role(ui.RoleAlert)
+		ui.Text(c, locales.ErrorText(a.Engine.Locale(), err)).FontSize(12.5).TextColor(t.Danger).Role(ui.RoleAlert)
 	}
 }
 

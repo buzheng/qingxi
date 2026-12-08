@@ -373,5 +373,22 @@
   "statistics": "Statistics",
   "statisticsRange": "Date range",
   "pauseBreaks": "Pause breaks",
-  "pauseBreaksHelp": "Pause break reminders and the timer until you resume."
+  "pauseBreaksHelp": "Pause break reminders and the timer until you resume.",
+  "restColorBlack": "Pure black",
+  "restColorForest": "Deep forest",
+  "restColorMidnight": "Midnight blue",
+  "restColorCharcoal": "Warm charcoal",
+  "restColorMist": "Soft mist",
+  "restColorParchment": "Warm paper",
+  "homeTodaySummary": "Today · {count} breaks · {duration}",
+  "@homeTodaySummary": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      },
+      "duration": {
+        "type": "String"
+      }
+    }
+  }
 }

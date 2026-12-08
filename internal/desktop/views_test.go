@@ -730,6 +730,96 @@ func TestHomeOmitsRoutineSaveStatus(t *testing.T) {
 	}
 }
 
+func TestRestBackgroundPresetSwatches(t *testing.T) {
+	a := testApp(t)
+	tt := ui.NewTester(a.settingsView, 560, 960)
+	click(t, tt, a.messages().RestColorForest())
+	if a.settingsDraft.RestBackgroundColor != "#0f1a16" || !a.settingsDirty {
+		t.Fatalf("forest swatch did not apply: %+v", a.settingsDraft)
+	}
+	if err := a.flushSettings(); err != nil {
+		t.Fatal(err)
+	}
+	reopened, err := core.Open(a.Engine.Store.Dir, a.Engine.Now, "en")
+	if err != nil || reopened.Settings.RestBackgroundColor != "#0f1a16" {
+		t.Fatalf("preset color did not persist: %+v %v", reopened, err)
+	}
+	click(t, tt, a.messages().RestColorMist())
+	if a.settingsDraft.RestBackgroundColor != "#e7f0ec" {
+		t.Fatalf("mist swatch did not apply: %q", a.settingsDraft.RestBackgroundColor)
+	}
+}
+
+func TestDailyRestChartRendersSevenDays(t *testing.T) {
+	a := testApp(t)
+	seedStatisticsPreview(t, a)
+	a.page = "activity"
+	a.days = 7
+	for _, dark := range []bool{false, true} {
+		tt := ui.NewTester(a.view, 860, 680)
+		tt.SetDark(dark)
+		if !tt.HasText(a.messages().DailyRestTime()) {
+			t.Fatalf("dark=%v: missing daily rest chart title: %v", dark, tt.Texts())
+		}
+		todayLabel := a.Engine.Now().Format("01-02")
+		if !tt.HasText(todayLabel) {
+			t.Fatalf("dark=%v: missing today bar label %q: %v", dark, todayLabel, tt.Texts())
+		}
+	}
+}
+
+func TestBrandThemeRespectsLightDarkAndHighContrast(t *testing.T) {
+	for _, dark := range []bool{false, true} {
+		var captured *ui.Theme
+		tt := ui.NewTester(func(c *ui.Context) {
+			captured = appTheme(c)
+			c.SetTheme(captured)
+			ui.Text(c, "theme")
+		}, 320, 120)
+		tt.SetDark(dark)
+		tt.Frame()
+		if captured == nil || captured.Dark != dark {
+			t.Fatalf("dark=%v: unexpected theme %+v", dark, captured)
+		}
+		wantAccent := ui.Hex("#268466")
+		if dark {
+			wantAccent = ui.Hex("#3fb98c")
+		}
+		if captured.Accent != wantAccent {
+			t.Fatalf("dark=%v: accent=%+v want=%+v", dark, captured.Accent, wantAccent)
+		}
+	}
+}
+
+func TestSidebarLeavesMaterialTransparentUnderVibrancy(t *testing.T) {
+	for _, dark := range []bool{false, true} {
+		a := testApp(t)
+		tt := ui.NewTester(a.view, 860, 680)
+		tt.SetDark(dark)
+		tt.SetVibrancy(true)
+		img := tt.Image()
+		// Empty area of the sidebar must stay transparent so OS Vibrancy / Mica shows through.
+		sidebarPx := img.RGBAAt(24, 420)
+		if sidebarPx.A != 0 {
+			t.Fatalf("dark=%v: sidebar pixel is opaque (%+v), blocking Vibrancy/Mica", dark, sidebarPx)
+		}
+		// Outer corner of the selected rounded sidebar item must stay transparent (no dark corner boxes).
+		item, ok := tt.AccessByRole(ui.RoleTreeItem, "Home")
+		if !ok {
+			t.Fatal("home navigation tree item not found")
+		}
+		cornerPx := img.RGBAAt(int(item.Bounds.X), int(item.Bounds.Y))
+		if cornerPx.A != 0 {
+			t.Fatalf("dark=%v: selected item corner is opaque (%+v)", dark, cornerPx)
+		}
+		// Main content area must stay fully opaque for legibility.
+		contentPx := img.RGBAAt(500, 640)
+		if contentPx.A != 255 {
+			t.Fatalf("dark=%v: content pixel is not opaque (%+v)", dark, contentPx)
+		}
+	}
+}
+
 // Optional artifact export, kept out of normal test runs. The same views
 // render through the real desktop backend during native smoke testing.
 func TestRenderArtifacts(t *testing.T) {
@@ -749,7 +839,14 @@ func TestRenderArtifacts(t *testing.T) {
 		a.page = page
 		a.draft = core.Reminder{Title: "Walk away", Content: "Stand up and stretch.", IntervalMinutes: 30, IconKey: "personStanding", Enabled: true}
 		a.intervalMinutes = 30
-		img := ui.Render(a.view, 820, 900, 1)
+		if page == "activity" {
+			seedStatisticsPreview(t, a)
+			a.days = 7
+		}
+		if page == "settings" {
+			a.settingsDraft.ActiveSchedule.Enabled = true
+		}
+		img := ui.Render(a.view, 860, 900, 1)
 		f, err := os.Create(filepath.Join(dir, page+".png"))
 		if err != nil {
 			t.Fatal(err)

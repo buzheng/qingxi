@@ -2085,3 +2085,75 @@ func PauseBreaksHelp() string { return In(i18n.Locale()).PauseBreaksHelp() }
 func (msgs Messages) PauseBreaksHelp() string {
 	return Catalog.Format(msgs.locale, "pauseBreaksHelp", nil)
 }
+
+// RestColorBlack says "Pure black"
+// in the language the app shows.
+func RestColorBlack() string { return In(i18n.Locale()).RestColorBlack() }
+
+// RestColorBlack says "Pure black"
+// in the language of msgs.
+func (msgs Messages) RestColorBlack() string {
+	return Catalog.Format(msgs.locale, "restColorBlack", nil)
+}
+
+// RestColorForest says "Deep forest"
+// in the language the app shows.
+func RestColorForest() string { return In(i18n.Locale()).RestColorForest() }
+
+// RestColorForest says "Deep forest"
+// in the language of msgs.
+func (msgs Messages) RestColorForest() string {
+	return Catalog.Format(msgs.locale, "restColorForest", nil)
+}
+
+// RestColorMidnight says "Midnight blue"
+// in the language the app shows.
+func RestColorMidnight() string { return In(i18n.Locale()).RestColorMidnight() }
+
+// RestColorMidnight says "Midnight blue"
+// in the language of msgs.
+func (msgs Messages) RestColorMidnight() string {
+	return Catalog.Format(msgs.locale, "restColorMidnight", nil)
+}
+
+// RestColorCharcoal says "Warm charcoal"
+// in the language the app shows.
+func RestColorCharcoal() string { return In(i18n.Locale()).RestColorCharcoal() }
+
+// RestColorCharcoal says "Warm charcoal"
+// in the language of msgs.
+func (msgs Messages) RestColorCharcoal() string {
+	return Catalog.Format(msgs.locale, "restColorCharcoal", nil)
+}
+
+// RestColorMist says "Soft mist"
+// in the language the app shows.
+func RestColorMist() string { return In(i18n.Locale()).RestColorMist() }
+
+// RestColorMist says "Soft mist"
+// in the language of msgs.
+func (msgs Messages) RestColorMist() string {
+	return Catalog.Format(msgs.locale, "restColorMist", nil)
+}
+
+// RestColorParchment says "Warm paper"
+// in the language the app shows.
+func RestColorParchment() string { return In(i18n.Locale()).RestColorParchment() }
+
+// RestColorParchment says "Warm paper"
+// in the language of msgs.
+func (msgs Messages) RestColorParchment() string {
+	return Catalog.Format(msgs.locale, "restColorParchment", nil)
+}
+
+// HomeTodaySummary says "Today · {count} breaks · {duration}"
+// in the language the app shows.
+func HomeTodaySummary(count int, duration string) string {
+	return In(i18n.Locale()).HomeTodaySummary(count, duration)
+}
+
+// HomeTodaySummary says "Today · {count} breaks · {duration}"
+// in the language of msgs.
+func (msgs Messages) HomeTodaySummary(count int, duration string) string {
+	return Catalog.Format(msgs.locale, "homeTodaySummary", map[string]any{"count": count, "duration": duration})
+}
