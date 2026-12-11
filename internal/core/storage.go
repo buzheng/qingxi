@@ -45,7 +45,7 @@ func (s Store) Write(name string, v any) error {
 		return err
 	}
 	if _, err = os.Stat(p); err == nil {
-		if err = os.Remove(p + ".bak"); err != nil && !errors.Is(err, fs.ErrNotExist) {
+		if err = removeIfExists(p + ".bak"); err != nil {
 			return err
 		}
 		if err = os.Rename(p, p+".bak"); err != nil {
@@ -72,8 +72,7 @@ func (s Store) Read(name string, v any, validate func() error) (bool, error) {
 		if err != nil {
 			return false, err
 		}
-		target := reflect.ValueOf(v).Elem()
-		target.Set(reflect.Zero(target.Type()))
+		reflect.ValueOf(v).Elem().SetZero()
 		err = json.Unmarshal(b, v)
 		if err == nil && validate != nil {
 			err = validate()
@@ -120,22 +119,17 @@ func (s Store) Days(folder string) ([]string, error) {
 	return out, nil
 }
 func loadSettings(s Store) (Settings, error) {
-	result := DefaultSettings()
-	raw := map[string]json.RawMessage{}
+	var raw json.RawMessage
+	var candidate Settings
 	found, err := s.Read("settings.json", &raw, func() error {
-		candidate := DefaultSettings()
-		b, _ := json.Marshal(raw)
-		if e := json.Unmarshal(b, &candidate); e != nil {
-			return e
+		candidate = DefaultSettings()
+		if err := json.Unmarshal(raw, &candidate); err != nil {
+			return err
 		}
 		return candidate.Validate()
 	})
-	if err != nil {
-		return result, err
+	if !found {
+		return DefaultSettings(), err
 	}
-	if found {
-		b, _ := json.Marshal(raw)
-		err = json.Unmarshal(b, &result)
-	}
-	return result, err
+	return candidate, nil
 }

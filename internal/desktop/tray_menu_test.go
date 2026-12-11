@@ -16,9 +16,7 @@ func TestTrayCountdownVisibilityAndSettingPreservation(t *testing.T) {
 			s := a.Engine.Settings
 			s.Language = language
 			s.ShowTrayCountdown = enabled
-			if err := a.Engine.UpdateSettings(s); err != nil {
-				t.Fatal(err)
-			}
+			must(t, a.Engine.UpdateSettings(s))
 			a.settingsDraft = s
 			tt := ui.NewTester(a.settingsView, 600, 1000)
 			tt.SetLocale(language)
@@ -27,13 +25,9 @@ func TestTrayCountdownVisibilityAndSettingPreservation(t *testing.T) {
 				t.Fatalf("settings visibility on %s: %v", runtime.GOOS, visible)
 			}
 			click(t, tt, a.messages().Sound())
-			if err := a.flushSettings(); err != nil {
-				t.Fatal(err)
-			}
+			must(t, a.flushSettings())
 			reopened, err := core.Open(a.Engine.Store.Dir, a.Engine.Now, "en")
-			if err != nil {
-				t.Fatal(err)
-			}
+			must(t, err)
 			if reopened.Settings.ShowTrayCountdown != enabled {
 				t.Fatal("countdown preference was changed")
 			}
@@ -47,9 +41,7 @@ func TestTrayMenuOrderAndPauseDuration(t *testing.T) {
 			a := testApp(t)
 			s := a.Engine.Settings
 			s.Language = language
-			if err := a.Engine.UpdateSettings(s); err != nil {
-				t.Fatal(err)
-			}
+			must(t, a.Engine.UpdateSettings(s))
 			a.settingsDraft = s
 			menu := a.buildTrayMenu()
 			items := menu.Items()
@@ -93,13 +85,9 @@ func TestTrayMenuForcedBreakDisablesRestAndReset(t *testing.T) {
 	a := testApp(t)
 	s := a.Engine.Settings
 	s.RestPolicy = "forced"
-	if err := a.Engine.UpdateSettings(s); err != nil {
-		t.Fatal(err)
-	}
+	must(t, a.Engine.UpdateSettings(s))
 	a.settingsDraft = s
-	if err := a.Engine.StartRest("manual"); err != nil {
-		t.Fatal(err)
-	}
+	must(t, a.Engine.StartRest("manual"))
 	items := a.buildTrayMenu().Items()
 	if !items[2].Disabled || !items[5].Disabled {
 		t.Fatal("strict break permits rest or reset")

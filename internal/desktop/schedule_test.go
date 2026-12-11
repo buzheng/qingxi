@@ -18,9 +18,7 @@ func TestActiveScheduleEditor(t *testing.T) {
 		t.Fatal("schedule fields are visible while disabled")
 	}
 	click(t, tt, m.ActiveSchedule())
-	if err := a.flushSettings(); err != nil {
-		t.Fatal(err)
-	}
+	must(t, a.flushSettings())
 	if s := a.Engine.Settings.ActiveSchedule; !s.Enabled || s.StartMinute != 9*60 || s.EndMinute != 18*60 {
 		t.Fatal(s)
 	}
@@ -70,9 +68,7 @@ func TestActiveScheduleEditor(t *testing.T) {
 	if !tt.HasText(m.ScheduleEndsNextDay()) || !a.settingsDirty {
 		t.Fatalf("valid overnight time should save: %q", tt.Texts())
 	}
-	if err := a.flushSettings(); err != nil {
-		t.Fatal(err)
-	}
+	must(t, a.flushSettings())
 	tt.SetRegion(i18n.Region{Locale: "en-US", HourCycle: 12})
 	if period, ok := tt.AccessByRole(ui.RoleStepper, m.ScheduleStart()+" AM/PM"); !ok || period.Value != "PM" {
 		t.Fatalf("start time does not follow the regional hour format: %+v", period)
@@ -84,13 +80,9 @@ func TestActiveScheduleEditor(t *testing.T) {
 		t.Fatalf("empty days should stay in the editor: %q", tt.Texts())
 	}
 	click(t, tt, m.ScheduleSaturday())
-	if err := a.flushSettings(); err != nil {
-		t.Fatal(err)
-	}
+	must(t, a.flushSettings())
 	e, err := core.Open(a.Engine.Store.Dir, a.Engine.Now, "en")
-	if err != nil {
-		t.Fatal(err)
-	}
+	must(t, err)
 	want := core.ActiveSchedule{Enabled: true, Weekdays: [7]bool{5: true}, StartMinute: 22*60 + 30, EndMinute: 6*60 + 15}
 	if e.Settings.ActiveSchedule != want {
 		t.Fatal(e.Settings.ActiveSchedule)
@@ -106,12 +98,8 @@ func TestOutsideActiveHoursHomeAndTray(t *testing.T) {
 			s := a.Engine.Settings
 			s.ActiveSchedule.Enabled = true
 			s.Language = language
-			if err := a.Engine.UpdateSettings(s); err != nil {
-				t.Fatal(err)
-			}
-			if err := a.Engine.Tick(); err != nil {
-				t.Fatal(err)
-			}
+			must(t, a.Engine.UpdateSettings(s))
+			must(t, a.Engine.Tick())
 			m := a.messages()
 			tt := ui.NewTester(a.homeView, 480, 520)
 			if !tt.HasText(m.OutsideSchedule()) || tt.HasText("00:00") || tt.HasText(m.RestartTimer()) {

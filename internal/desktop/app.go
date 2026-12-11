@@ -116,18 +116,16 @@ func Start(dir string, icon []byte, show bool) error {
 			event.PreventDefault()
 			return
 		}
-		if err := a.flushSettings(); err != nil {
-			a.errMsg = err
-			event.PreventDefault()
-			a.quitting = false
-			a.show("settings")
-			return
+		page := "settings"
+		err := a.flushSettings()
+		if err == nil {
+			page, err = "home", e.Shutdown()
 		}
-		if err := e.Shutdown(); err != nil {
+		if err != nil {
 			a.errMsg = err
 			event.PreventDefault()
 			a.quitting = false
-			a.show("home")
+			a.show(page)
 			return
 		}
 		a.quitting = true
@@ -152,7 +150,7 @@ func Start(dir string, icon []byte, show bool) error {
 			a.sync()
 		}
 	})
-	mygo.Screen.OnDisplaysChanged(func() { a.syncRestWindows() })
+	mygo.Screen.OnDisplaysChanged(a.syncRestWindows)
 	if native.InitiallyLocked() {
 		if err = e.SetInactive("locked", true); err != nil {
 			return err
@@ -200,12 +198,11 @@ func Start(dir string, icon []byte, show bool) error {
 func (a *App) title() string              { return a.messages().AppName() }
 func (a *App) messages() locales.Messages { return a.Engine.Messages() }
 func (a *App) act(fn func() error) {
-	if err := fn(); err != nil {
-		a.errMsg = err
-	} else {
-		a.errMsg = nil
-	}
+	a.errMsg = fn()
 	a.requestSync()
+}
+func (a *App) action(fn func() error) func() {
+	return func() { a.act(fn) }
 }
 func (a *App) startRest() error {
 	if err := a.flushSettings(); err != nil {
@@ -235,6 +232,7 @@ func (a *App) show(page string) {
 	}
 }
 func (a *App) sync() {
+	m := a.messages()
 	a.syncRestWindows()
 	a.syncUpdate()
 	a.syncAlert()
@@ -247,10 +245,10 @@ func (a *App) sync() {
 		}
 	}
 	if a.alert != nil {
-		a.alert.SetTitle(a.messages().ReminderWindowTitle())
+		a.alert.SetTitle(m.ReminderWindowTitle())
 	}
 	for _, w := range a.rests {
-		w.SetTitle(a.messages().TakeABreak())
+		w.SetTitle(m.TakeABreak())
 		if w.IsVisible() {
 			w.Invalidate()
 		}
@@ -280,8 +278,7 @@ func (a *App) syncRestWindows() {
 		return
 	}
 	present := map[int64]bool{}
-	for _, display := range displays {
-		d := display
+	for _, d := range displays {
 		present[d.ID] = true
 		w := a.rests[d.ID]
 		created := w == nil
@@ -373,8 +370,8 @@ func (a *App) flushSettings() error {
 		return err
 	}
 	old := a.Engine.Settings
-	changedLogin := s.AutoStart != old.AutoStart
-	if changedLogin && a.main != nil {
+	changedLogin := a.main != nil && s.AutoStart != old.AutoStart
+	if changedLogin {
 		if err := mygo.App.SetOpenAtLogin(s.AutoStart); err != nil {
 			a.settingsDraft.AutoStart = old.AutoStart
 			a.settingsDirty = false
@@ -383,7 +380,7 @@ func (a *App) flushSettings() error {
 		}
 	}
 	if err := a.Engine.UpdateSettings(s); err != nil {
-		if changedLogin && a.main != nil {
+		if changedLogin {
 			_ = mygo.App.SetOpenAtLogin(old.AutoStart)
 		}
 		return err
@@ -413,15 +410,16 @@ func (a *App) refreshStatus() {
 	if a.tray == nil {
 		return
 	}
+	m := a.messages()
 	state := a.Engine.State
 	status := a.status()
 	remaining := core.FormatCountdown(state.RemainingSeconds)
 	waiting := state.Status == core.StatusOutsideSchedule
 	label := status
 	if !waiting {
-		label = a.messages().TrayStatus(status, remaining)
+		label = m.TrayStatus(status, remaining)
 		if state.PauseUntil != nil {
-			label = a.messages().TrayPausedUntil(status, remaining, time.Unix(*state.PauseUntil, 0).Local().Format("01-02 15:04"))
+			label = m.TrayPausedUntil(status, remaining, time.Unix(*state.PauseUntil, 0).Local().Format("01-02 15:04"))
 		}
 	}
 	if a.statusItem != nil {
@@ -431,27 +429,28 @@ func (a *App) refreshStatus() {
 	if a.Engine.Settings.ShowTrayCountdown && !waiting {
 		title = remaining
 		if state.Status == "resting" {
-			title = a.messages().TrayRestCountdown(title)
+			title = m.TrayRestCountdown(title)
 		}
 		if state.Status == "paused" {
-			title = a.messages().TrayPausedCountdown(title)
+			title = m.TrayPausedCountdown(title)
 		}
 	}
 	a.tray.SetTitle(title)
-	a.tray.SetToolTip(a.messages().TrayTooltip(a.title(), label))
+	a.tray.SetToolTip(m.TrayTooltip(a.title(), label))
 }
 func (a *App) status() string {
+	m := a.messages()
 	switch a.Engine.State.Status {
 	case "working":
-		return a.messages().NextBreak()
+		return m.NextBreak()
 	case "resting":
-		return a.messages().Resting()
+		return m.Resting()
 	case "paused":
-		return a.messages().Paused()
+		return m.Paused()
 	case core.StatusOutsideSchedule:
-		return a.messages().OutsideSchedule()
+		return m.OutsideSchedule()
 	default:
-		return a.messages().Stopped()
+		return m.Stopped()
 	}
 }
 func (a *App) refreshMenu() {
@@ -470,11 +469,12 @@ func (a *App) refreshMenu() {
 }
 
 func (a *App) buildTrayMenu() *mygo.Menu {
+	m := a.messages()
 	e := a.Engine
 	item := func(label string, fn func()) *mygo.MenuItem {
 		return &mygo.MenuItem{Label: label, Click: func(_ *mygo.MenuItem, _ *mygo.Window) { fn(); a.requestSync() }}
 	}
-	action := func(label string, fn func() error) *mygo.MenuItem { return item(label, func() { a.act(fn) }) }
+	action := func(label string, fn func() error) *mygo.MenuItem { return item(label, a.action(fn)) }
 	check := func(label string, on bool, change func(*core.Settings)) *mygo.MenuItem {
 		it := item(label, func() { s := a.settingsDraft; change(&s); a.changeSettings(s); a.act(a.flushSettings) })
 		it.Type = mygo.MenuItemCheckbox
@@ -482,59 +482,49 @@ func (a *App) buildTrayMenu() *mygo.Menu {
 		return it
 	}
 	a.statusItem = &mygo.MenuItem{Label: a.status(), Disabled: true}
-	pauseLabel := a.messages().PauseTimer()
+	pauseLabel := m.PauseTimer()
 	pause := func() { e.Pause(0, false) }
 	if e.State.Status == "paused" {
-		pauseLabel = a.messages().ResumeTimer()
+		pauseLabel = m.ResumeTimer()
 		pause = e.Resume
 	}
 	pauseOptions := []*mygo.MenuItem{}
-	for _, v := range []int64{1800, 3600, 7200} {
-		seconds := v
-		pauseOptions = append(pauseOptions, item(core.FormatDuration(int(v), e.Locale()), func() { e.PauseFor(seconds, false) }))
+	for _, seconds := range []int64{1800, 3600, 7200} {
+		pauseOptions = append(pauseOptions, item(core.FormatDuration(int(seconds), e.Locale()), func() { e.PauseFor(seconds, false) }))
 	}
-	pauseOptions = append(pauseOptions, item(a.messages().UntilTomorrow(), func() { e.PauseFor(0, true) }), item(a.messages().Indefinitely(), func() { e.PauseFor(0, false) }))
+	pauseOptions = append(pauseOptions, item(m.UntilTomorrow(), func() { e.PauseFor(0, true) }), item(m.Indefinitely(), func() { e.PauseFor(0, false) }))
 	waiting := e.State.Status == core.StatusOutsideSchedule
 	pauseItem := item(pauseLabel, pause)
 	pauseItem.Disabled = waiting
-	restartItem := action(a.messages().RestartTimer(), e.StartWork)
-	restartItem.Disabled = waiting
+	restartItem := action(m.RestartTimer(), e.StartWork)
+	restItem := action(m.RestNow(), a.startRest)
+	restItem.Disabled = e.HasRest() && e.Settings.RestPolicy == "forced"
+	restartItem.Disabled = waiting || restItem.Disabled
 	items := []*mygo.MenuItem{
 		a.statusItem,
 		mygo.Separator(),
-		action(a.messages().RestNow(), a.startRest),
+		restItem,
 		pauseItem,
-		{Label: a.messages().PauseForLabel(), Submenu: pauseOptions, Disabled: waiting},
+		{Label: m.PauseForLabel(), Submenu: pauseOptions, Disabled: waiting},
 		restartItem,
 		mygo.Separator(),
-		check(a.messages().StrictBreaks(), e.Settings.RestPolicy == "forced", func(s *core.Settings) {
-			if s.RestPolicy == "forced" {
-				s.RestPolicy = "skippable"
-			} else {
-				s.RestPolicy = "forced"
-			}
+		check(m.StrictBreaks(), e.Settings.RestPolicy == "forced", func(s *core.Settings) {
+			s.SetStrict(s.RestPolicy != "forced")
 		}),
-		check(a.messages().Sound(), e.Settings.SoundEnabled, func(s *core.Settings) { s.SoundEnabled = !s.SoundEnabled }),
+		check(m.Sound(), e.Settings.SoundEnabled, func(s *core.Settings) { s.SoundEnabled = !s.SoundEnabled }),
 	}
 	if runtime.GOOS != "windows" {
-		items = append(items, check(a.messages().MenuBarCountdown(), e.Settings.ShowTrayCountdown, func(s *core.Settings) { s.ShowTrayCountdown = !s.ShowTrayCountdown }))
+		items = append(items, check(m.MenuBarCountdown(), e.Settings.ShowTrayCountdown, func(s *core.Settings) { s.ShowTrayCountdown = !s.ShowTrayCountdown }))
 	}
 	items = append(items,
-		check(a.messages().LaunchAtLogin(), e.Settings.AutoStart, func(s *core.Settings) { s.AutoStart = !s.AutoStart }),
+		check(m.LaunchAtLogin(), e.Settings.AutoStart, func(s *core.Settings) { s.AutoStart = !s.AutoStart }),
 		mygo.Separator(),
-		item(a.messages().OpenQingXi(), func() { a.show("home") }),
-		item(a.messages().MenuSettings(), func() { a.show("settings") }),
-		item(a.messages().CheckForUpdates(), func() { a.checkForUpdates(true) }),
+		item(m.OpenQingXi(), func() { a.show("home") }),
+		item(m.MenuSettings(), func() { a.show("settings") }),
+		item(m.CheckForUpdates(), func() { a.checkForUpdates(true) }),
 		mygo.Separator(),
-		item(a.messages().QuitQingXi(), func() { a.quitting = true; mygo.App.Quit() }),
+		item(m.QuitQingXi(), func() { a.quitting = true; mygo.App.Quit() }),
 	)
-	if e.HasRest() {
-		for _, i := range items {
-			if i.Label == a.messages().RestartTimer() || i.Label == a.messages().RestNow() {
-				i.Disabled = e.Settings.RestPolicy == "forced"
-			}
-		}
-	}
 	return mygo.NewMenu(items)
 }
 func makeTone() *audio.Sound {
@@ -552,13 +542,14 @@ func (a *App) errorText() string {
 }
 
 func (a *App) saveStatusText() string {
+	m := a.messages()
 	switch a.saveStatus {
 	case "saving":
-		return a.messages().Saving()
+		return m.Saving()
 	case "saved":
-		return a.messages().Saved()
+		return m.Saved()
 	case "failed":
-		return a.messages().SaveFailed()
+		return m.SaveFailed()
 	}
 	return ""
 }

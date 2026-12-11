@@ -15,9 +15,7 @@ func updateTestApp(t *testing.T) (*App, *time.Time, chan func()) {
 	t.Helper()
 	now := time.Date(2026, 12, 3, 10, 0, 0, 0, time.Local)
 	engine, err := core.Open(t.TempDir(), func() time.Time { return now }, "en")
-	if err != nil {
-		t.Fatal(err)
-	}
+	must(t, err)
 	events := make(chan func(), 4)
 	app := &App{Engine: engine, settingsDraft: engine.Settings}
 	app.updates = updateState{
@@ -46,15 +44,11 @@ func TestWindowsUpdatesRequireThePackagedExecutable(t *testing.T) {
 		t.Fatal("enabled directory updates for a standalone executable")
 	}
 	list := filepath.Join(dir, ".mygo-files")
-	if err := os.WriteFile(list, []byte("Other.exe\r\n"), 0600); err != nil {
-		t.Fatal(err)
-	}
+	must(t, os.WriteFile(list, []byte("Other.exe\r\n"), 0600))
 	if hasWindowsUpdateFiles(exe) {
 		t.Fatal("accepted another app's installed file list")
 	}
-	if err := os.WriteFile(list, []byte("LICENSE\r\nQingXi.exe\r\n"), 0600); err != nil {
-		t.Fatal(err)
-	}
+	must(t, os.WriteFile(list, []byte("LICENSE\r\nQingXi.exe\r\n"), 0600))
 	if !hasWindowsUpdateFiles(exe) || hasWindowsUpdateFiles(filepath.Join(dir, "QingXi-v0.1.1-windows-x64.exe")) {
 		t.Fatal("expected only the packaged executable to support in-place updates")
 	}
@@ -138,29 +132,21 @@ func TestUpdateInstallationAndRestartRespectBreaks(t *testing.T) {
 	}}
 	a.updates.phase = updateAvailable
 	a.updates.relaunch = func() { t.Error("unexpected restart") }
-	if err := a.Engine.StartRest("manual"); err != nil {
-		t.Fatal(err)
-	}
+	must(t, a.Engine.StartRest("manual"))
 	a.installUpdate()
 	if a.updates.phase != updateAvailable {
 		t.Fatal("accepted install during a break")
 	}
-	if err := a.Engine.EndRest(false); err != nil {
-		t.Fatal(err)
-	}
+	must(t, a.Engine.EndRest(false))
 	a.installUpdate()
 	receiveUpdateEvent(t, started)
-	if err := a.Engine.StartRest("manual"); err != nil {
-		t.Fatal(err)
-	}
+	must(t, a.Engine.StartRest("manual"))
 	a.syncUpdate()
 	receiveUpdateEvent(t, events)()
 	if a.updates.phase != updateAvailable || a.updates.err != nil {
 		t.Fatal("cancelled install did not return to the offer")
 	}
-	if err := a.Engine.EndRest(false); err != nil {
-		t.Fatal(err)
-	}
+	must(t, a.Engine.EndRest(false))
 
 	signatureError := errors.New("invalid update signature")
 	a.updates.offer.install = func(context.Context) error { return signatureError }
@@ -179,16 +165,12 @@ func TestUpdateInstallationAndRestartRespectBreaks(t *testing.T) {
 	restarted := false
 	a.updates.relaunch = func() { restarted = true }
 	a.show("settings")
-	if err := a.Engine.StartRest("manual"); err != nil {
-		t.Fatal(err)
-	}
+	must(t, a.Engine.StartRest("manual"))
 	a.restartUpdate()
 	if restarted || a.updates.phase != updateReady {
 		t.Fatal("break discarded or restarted the pending update")
 	}
-	if err := a.Engine.EndRest(false); err != nil {
-		t.Fatal(err)
-	}
+	must(t, a.Engine.EndRest(false))
 	a.restartUpdate()
 	if !restarted {
 		t.Fatal("restart did not resume after break")
@@ -200,17 +182,13 @@ func TestUpdateOfferWaitsUntilBreakEnds(t *testing.T) {
 	a.updates.check = func(context.Context) (*updateOffer, error) {
 		return &updateOffer{version: "0.1.2"}, nil
 	}
-	if err := a.Engine.StartRest("manual"); err != nil {
-		t.Fatal(err)
-	}
+	must(t, a.Engine.StartRest("manual"))
 	a.checkForUpdates(false)
 	receiveUpdateEvent(t, events)()
 	if a.updates.phase != updateAvailable || a.page == "updates" {
 		t.Fatal("update should be available without interrupting the break")
 	}
-	if err := a.Engine.EndRest(false); err != nil {
-		t.Fatal(err)
-	}
+	must(t, a.Engine.EndRest(false))
 	a.syncUpdate()
 	if a.page != "updates" || a.updates.showWhenSafe {
 		t.Fatal("did not show the deferred update after the break")

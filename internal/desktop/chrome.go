@@ -17,6 +17,7 @@ func (a *App) applyAppChrome(c *ui.Context) *ui.Theme {
 }
 
 func (a *App) sidebar(c *ui.Context) {
+	m := a.messages()
 	t := c.Theme()
 	bar := c.TitleBar()
 	col := ui.Column(c).Width(192).Shrink(0).FillHeight().BorderWidth(0, 1, 0, 0).BorderColor(t.Border.Alpha(.75))
@@ -43,8 +44,8 @@ func (a *App) sidebar(c *ui.Context) {
 				ui.Icon(c, icons["brandLeaf"]).Size(16, 16).TextColor(t.AccentText)
 			})
 			ui.Column(c).Grow(1).MinWidth(0).Gap(2).Children(func() {
-				ui.Text(c, a.messages().AppName()).FontSize(15).FontWeight(700).MaxLines(1)
-				ui.Text(c, a.messages().AppTagline()).FontSize(10).MaxLines(1).TextColor(t.TextMuted)
+				ui.Text(c, m.AppName()).FontSize(15).FontWeight(700).MaxLines(1)
+				ui.Text(c, m.AppTagline()).FontSize(10).MaxLines(1).TextColor(t.TextMuted)
 			})
 		})
 
@@ -70,32 +71,28 @@ func (a *App) sidebar(c *ui.Context) {
 
 		ui.Themed(c, &sidebarTheme).FillWidth().Grow(1).Background(ui.Transparent).Children(func() {
 			ui.Sidebar(c.Key("navigation"), &selected, func() {
-				for _, tab := range []struct{ id, label, icon string }{
-					{"home", a.messages().Home(), "navHome"},
-					{"activity", a.messages().Statistics(), "navActivity"},
-					{"reminders", a.messages().Reminders(), "bell"},
-					{"settings", a.messages().Settings(), "navSettings"},
+				for _, v := range []struct{ id, label, icon string }{
+					{"home", m.Home(), "navHome"},
+					{"activity", m.Statistics(), "navActivity"},
+					{"reminders", m.Reminders(), "bell"},
+					{"settings", m.Settings(), "navSettings"},
 				} {
-					v := tab
+					item := func() ui.Element {
+						return ui.SidebarItem(c, v.id, icons[v.icon], v.label).Radius(8).OnClick(func() { a.page = v.id })
+					}
 					if v.id == selected {
 						selectionTheme := sidebarTheme
 						selectionTheme.AccentText = t.Accent
 						selectionTheme.InactiveAccent = t.Accent
 						selectionTheme.Background = ui.Transparent
 						ui.Themed(c, &selectionTheme).FillWidth().Background(ui.Transparent).Children(func() {
-							ui.SidebarItem(c, v.id, icons[v.icon], v.label).
-								Radius(8).
-								Background(selectedBg).
-								TextColor(t.Text).
-								OnClick(func() { a.page = v.id })
+							item().Background(selectedBg).TextColor(t.Text)
 						})
 					} else {
-						ui.SidebarItem(c, v.id, icons[v.icon], v.label).
-							Radius(8).
-							OnClick(func() { a.page = v.id })
+						item()
 					}
 				}
-			}).FillWidth().Grow(1).Padding(2, 12, 8, 12).Background(ui.Transparent).Label(a.messages().NavigationPrimary()).OnChange(func() { a.page = selected })
+			}).FillWidth().Grow(1).Padding(2, 12, 8, 12).Background(ui.Transparent).Label(m.NavigationPrimary()).OnChange(func() { a.page = selected })
 		})
 
 		a.sidebarStatusCard(c)
@@ -103,6 +100,7 @@ func (a *App) sidebar(c *ui.Context) {
 }
 
 func (a *App) sidebarStatusCard(c *ui.Context) {
+	m := a.messages()
 	t := c.Theme()
 	e := a.Engine
 	onHome := a.page == "" || a.page == "home"
@@ -117,12 +115,12 @@ func (a *App) sidebarStatusCard(c *ui.Context) {
 		if hasUpdate {
 			badge := ui.ButtonBase(c.Key("sidebar-update-pill")).FillWidth().Padding(7, 10).Radius(8).
 				Background(t.Accent.Alpha(.14)).Border(1, t.Accent.Alpha(.35)).
-				Label(a.messages().SoftwareUpdate()).
+				Label(m.SoftwareUpdate()).
 				OnClick(func() { a.page = "updates" })
 			badge.Children(func() {
 				ui.Row(c).FillWidth().Gap(7).AlignItems(ui.Center).Children(func() {
 					ui.Box(c).Size(6, 6).Radius(3).Background(t.Accent).Shrink(0)
-					ui.Text(c, a.messages().SoftwareUpdate()).FontSize(11.5).FontWeight(600).TextColor(t.Accent).MaxLines(1).Grow(1).MinWidth(0)
+					ui.Text(c, m.SoftwareUpdate()).FontSize(11.5).FontWeight(600).TextColor(t.Accent).MaxLines(1).Grow(1).MinWidth(0)
 				})
 			})
 		}

@@ -10,20 +10,16 @@ import (
 )
 
 func clamp01(v float64) float32 {
-	if math.IsNaN(v) || math.IsInf(v, 0) || v <= 0 {
-		return 0
-	}
-	if v >= 1 {
-		return 1
-	}
-	return float32(v)
+	return float32(min(1, max(0, v)))
 }
 
-func arcPath(cx, cy, radius, startRad, sweepRad float32) *ui.Path {
+const ringStart float32 = -math.Pi / 2
+
+func arcPath(cx, cy, radius, sweepRad float32) *ui.Path {
 	var p ui.Path
-	steps := max(12, int(math.Ceil(math.Abs(float64(sweepRad))*48/math.Pi)))
+	steps := max(12, int(math.Ceil(float64(sweepRad)*48/math.Pi)))
 	for i := 0; i <= steps; i++ {
-		angle := float64(startRad) + float64(sweepRad)*float64(i)/float64(steps)
+		angle := float64(ringStart) + float64(sweepRad)*float64(i)/float64(steps)
 		x := cx + radius*float32(math.Cos(angle))
 		y := cy + radius*float32(math.Sin(angle))
 		if i == 0 {
@@ -35,7 +31,17 @@ func arcPath(cx, cy, radius, startRad, sweepRad float32) *ui.Path {
 	return p.Cap(ui.RoundCap).Join(ui.RoundJoin)
 }
 
-// countdownRing renders the circular hero progress meter for the home view.
+func ringGlow(p *ui.Painter, r ui.Rect, color ui.Color, radius, alpha, falloff, stop float32) {
+	p.FillRadialGradient(r, ui.RadialGradient{
+		Center: ui.Point{X: .5, Y: .5}, Radius: radius, Oklab: true,
+		Stops: []ui.GradientStop{
+			{Color: color.Alpha(alpha), At: 0},
+			{Color: color.Alpha(alpha * falloff), At: stop},
+			{Color: ui.Transparent, At: 1},
+		},
+	}, r.W/2)
+}
+
 func countdownRing(c *ui.Context, progress float64, accent ui.Color, active bool, inner func()) {
 	t := c.Theme()
 	target := clamp01(progress)
@@ -56,31 +62,16 @@ func countdownRing(c *ui.Context, progress float64, accent ui.Color, active bool
 		ringRadius := min(r.W, r.H)/2 - 12
 		strokeWidth := float32(7)
 
-		// Soft localized radial aura behind the ring.
-		p.FillRadialGradient(r, ui.RadialGradient{
-			Center: ui.Point{X: .5, Y: .5},
-			Radius: ringRadius * 1.04,
-			Oklab:  true,
-			Stops: []ui.GradientStop{
-				{Color: accent.Alpha(glowAlpha), At: 0},
-				{Color: accent.Alpha(glowAlpha * .45), At: .58},
-				{Color: ui.Transparent, At: 1},
-			},
-		}, r.W/2)
-
-		// Track ring.
-		var track ui.Path
-		track.Circle(cx, cy, ringRadius)
+		ringGlow(p, r, accent, ringRadius*1.04, glowAlpha, .45, .58)
 		trackColor := t.Border.Alpha(.75)
 		if t.Dark {
 			trackColor = t.Border.Alpha(.9)
 		}
-		p.StrokePath(&track, strokeWidth, trackColor)
+		p.StrokePath(new(ui.Path).Circle(cx, cy, ringRadius), strokeWidth, trackColor)
 
 		if active && value > 0.002 {
 			sweep := value * 2 * math.Pi
-			start := float32(-math.Pi / 2)
-			arc := arcPath(cx, cy, ringRadius, start, sweep)
+			arc := arcPath(cx, cy, ringRadius, sweep)
 			endColor := accent.Alpha(.88)
 			if !t.Dark {
 				endColor = t.AccentHover
@@ -93,15 +84,11 @@ func countdownRing(c *ui.Context, progress float64, accent ui.Color, active bool
 			})
 
 			// Precision indicator dot at the tip of the arc.
-			tipAngle := float64(start + sweep)
+			tipAngle := float64(ringStart + sweep)
 			tx := cx + ringRadius*float32(math.Cos(tipAngle))
 			ty := cy + ringRadius*float32(math.Sin(tipAngle))
-			var dot ui.Path
-			dot.Circle(tx, ty, strokeWidth*.52)
-			p.FillPath(&dot, accent)
-			var innerDot ui.Path
-			innerDot.Circle(tx, ty, strokeWidth*.22)
-			p.FillPath(&innerDot, cardSurface(t))
+			p.FillPath(new(ui.Path).Circle(tx, ty, strokeWidth*.52), accent)
+			p.FillPath(new(ui.Path).Circle(tx, ty, strokeWidth*.22), cardSurface(t))
 		}
 	}).Children(func() {
 		ui.Column(c).Width(178).Center().Gap(6).Children(inner)
@@ -121,10 +108,8 @@ func restAtmosphereRing(c *ui.Context, progress float64, theme *ui.Theme, inner 
 		breath = 0.5 - 0.5*float32(math.Cos(float64(phase)*2*math.Pi))
 	}
 
-	lightBg := colorLuminance(theme.Background) > 0.179
-	glowColor := theme.Accent
 	baseGlow := float32(.11)
-	if lightBg {
+	if !theme.Dark {
 		baseGlow = .09
 	}
 
@@ -135,24 +120,11 @@ func restAtmosphereRing(c *ui.Context, progress float64, theme *ui.Theme, inner 
 		glowRadius := ringRadius * (0.94 + 0.10*breath)
 		glowAlpha := baseGlow + 0.06*breath
 
-		// Strictly fades to transparent inside the box bounds so outer pixels stay exact.
-		p.FillRadialGradient(r, ui.RadialGradient{
-			Center: ui.Point{X: .5, Y: .5},
-			Radius: glowRadius,
-			Oklab:  true,
-			Stops: []ui.GradientStop{
-				{Color: glowColor.Alpha(glowAlpha), At: 0},
-				{Color: glowColor.Alpha(glowAlpha * .4), At: .55},
-				{Color: ui.Transparent, At: 1},
-			},
-		}, r.W/2)
-
-		var track ui.Path
-		track.Circle(cx, cy, ringRadius)
-		p.StrokePath(&track, 3.5, theme.Text.Alpha(.14))
+		ringGlow(p, r, theme.Accent, glowRadius, glowAlpha, .4, .55)
+		p.StrokePath(new(ui.Path).Circle(cx, cy, ringRadius), 3.5, theme.Text.Alpha(.14))
 
 		if value > 0.002 {
-			arc := arcPath(cx, cy, ringRadius, float32(-math.Pi/2), value*2*math.Pi)
+			arc := arcPath(cx, cy, ringRadius, value*2*math.Pi)
 			p.StrokePath(arc, 3.5, theme.Accent)
 		}
 	}).Children(func() {
@@ -162,9 +134,6 @@ func restAtmosphereRing(c *ui.Context, progress float64, theme *ui.Theme, inner 
 
 // dailyRestChart draws a 7-day rounded vertical bar chart with hover states and tooltips.
 func dailyRestChart(c *ui.Context, days []core.DaySummary, locale string) {
-	if len(days) == 0 {
-		return
-	}
 	t := c.Theme()
 	maxSeconds := int64(1)
 	for _, d := range days {
@@ -181,14 +150,13 @@ func dailyRestChart(c *ui.Context, days []core.DaySummary, locale string) {
 				p.Line(r.X, y, r.X+r.W, y, 1, lineColor)
 			}
 		}).Children(func() {
-			for i, day := range days {
-				d := day
+			for i, d := range days {
 				isToday := i == len(days)-1
 				ratio := float32(d.RestSeconds) / float32(maxSeconds)
 				durText := core.FormatDuration(int(d.RestSeconds), locale)
 				tip := fmt.Sprintf("%s · %s", d.Date, durText)
 
-				col := ui.Column(c.Key("bar-"+d.Date)).Grow(1).MinWidth(0).FillHeight().
+				col := ui.Column(c.Key("bar-" + d.Date)).Grow(1).MinWidth(0).FillHeight().
 					AlignItems(ui.Center).Tooltip(tip).Label(tip)
 				hovered := col.Hovered()
 				animRatio := col.Animate("h", ratio, 220*time.Millisecond)
@@ -218,18 +186,14 @@ func dailyRestChart(c *ui.Context, days []core.DaySummary, locale string) {
 
 		// Date labels and compact duration captions.
 		ui.Row(c).FillWidth().Gap(8).Children(func() {
-			for i, day := range days {
-				d := day
+			for i, d := range days {
 				isToday := i == len(days)-1
-				shortDate := d.Date
-				if len(shortDate) >= 5 {
-					shortDate = shortDate[5:]
-				}
+				shortDate := d.Date[5:]
 				labelColor := t.TextMuted
 				if isToday {
 					labelColor = t.Text
 				}
-				ui.Column(c.Key("label-"+d.Date)).Grow(1).MinWidth(0).AlignItems(ui.Center).Gap(2).Children(func() {
+				ui.Column(c.Key("label-" + d.Date)).Grow(1).MinWidth(0).AlignItems(ui.Center).Gap(2).Children(func() {
 					txt := ui.Text(c, shortDate).FontSize(11).FontFeatures("tnum").TextColor(labelColor).MaxLines(1)
 					if isToday {
 						txt.FontWeight(600)

@@ -68,9 +68,7 @@ func (e *Engine) syncSchedule(now time.Time) error {
 			case e.State.Status == "working":
 				e.State = State{Status: StatusOutsideSchedule}
 			case e.State.Status == "paused" && !e.HasRest():
-				e.State.PreviousStatus = ptr(StatusOutsideSchedule)
-				e.State.RemainingSeconds = int64(e.Settings.WorkMinutes * 60)
-				e.State.PreRestReminderShown = false
+				e.State.setPausedRound(StatusOutsideSchedule, int64(e.Settings.WorkMinutes*60))
 			}
 			e.scheduleResetPending = true
 		}

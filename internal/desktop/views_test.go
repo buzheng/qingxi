@@ -1,6 +1,7 @@
 package desktop
 
 import (
+	"image"
 	"image/png"
 	"math"
 	"os"
@@ -15,15 +16,18 @@ import (
 	"qingxi-mygo/locales"
 )
 
-func testApp(t *testing.T) *App {
+func must(t *testing.T, err error) {
 	t.Helper()
-	e, err := core.Open(t.TempDir(), func() time.Time { return time.Date(2026, 10, 25, 12, 0, 0, 0, time.Local) }, "en")
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err = e.StartWork(); err != nil {
-		t.Fatal(err)
-	}
+}
+
+func testApp(t *testing.T) *App {
+	t.Helper()
+	e, err := core.Open(t.TempDir(), func() time.Time { return time.Date(2026, 10, 25, 12, 0, 0, 0, time.Local) }, "en")
+	must(t, err)
+	must(t, e.StartWork())
 	return &App{Engine: e, page: "home", days: 1, settingsDraft: e.Settings}
 }
 func click(t *testing.T, tt *ui.Tester, label string) {
@@ -61,9 +65,7 @@ func TestNavigationPauseAndResume(t *testing.T) {
 		t.Fatal(a.Engine.State)
 	}
 	click(t, tt, "Pause for")
-	if err := tt.ChooseMenuItem("Indefinitely"); err != nil {
-		t.Fatal(err)
-	}
+	must(t, tt.ChooseMenuItem("Indefinitely"))
 	if a.Engine.State.Status != "paused" {
 		t.Fatal(a.Engine.State)
 	}
@@ -127,9 +129,7 @@ func TestPresetIconCustomizationPersistsAndReachesAlert(t *testing.T) {
 				t.Fatal("preset could not be saved", tt.Texts())
 			}
 			e, err := core.Open(a.Engine.Store.Dir, a.Engine.Now, "en")
-			if err != nil {
-				t.Fatal(err)
-			}
+			must(t, err)
 			r = e.ListReminders()[tc.index]
 			if r.DisplayIcon() != tc.icon || r.PresetKind == nil {
 				t.Fatal("preset icon did not persist", r)
@@ -139,13 +139,9 @@ func TestPresetIconCustomizationPersistsAndReachesAlert(t *testing.T) {
 			if _, err = e.SaveReminder(r); err != nil {
 				t.Fatal(err)
 			}
-			if err = e.StartWork(); err != nil {
-				t.Fatal(err)
-			}
+			must(t, e.StartWork())
 			for range 60 {
-				if err = e.Tick(); err != nil {
-					t.Fatal(err)
-				}
+				must(t, e.Tick())
 			}
 			if e.Alert == nil || e.Alert.Icon != tc.icon {
 				t.Fatal("alert did not use the customized icon", e.Alert)
@@ -193,9 +189,7 @@ func TestEditorPersistsAndDeleteRequiresConfirmation(t *testing.T) {
 		t.Fatal("not deleted")
 	}
 	again, err := core.Open(a.Engine.Store.Dir, a.Engine.Now, "en")
-	if err != nil {
-		t.Fatal(err)
-	}
+	must(t, err)
 	if len(again.ListReminders()) != 2 {
 		t.Fatal("deletion not persisted")
 	}
@@ -204,12 +198,8 @@ func TestStrictBreakEmergencyModal(t *testing.T) {
 	a := testApp(t)
 	s := a.Engine.Settings
 	s.RestPolicy = "forced"
-	if err := a.Engine.UpdateSettings(s); err != nil {
-		t.Fatal(err)
-	}
-	if err := a.Engine.StartRest("manual"); err != nil {
-		t.Fatal(err)
-	}
+	must(t, a.Engine.UpdateSettings(s))
+	must(t, a.Engine.StartRest("manual"))
 	tt := ui.NewTester(a.restView, 1000, 700)
 	if tt.HasText("Skip break") || tt.HasText("Postpone 5 min") {
 		t.Fatal("strict break has skip or postpone action")
@@ -227,9 +217,7 @@ func TestStrictBreakEmergencyModal(t *testing.T) {
 }
 func TestRestViewPostponesBreak(t *testing.T) {
 	a := testApp(t)
-	if err := a.Engine.StartRest("manual"); err != nil {
-		t.Fatal(err)
-	}
+	must(t, a.Engine.StartRest("manual"))
 	tt := ui.NewTester(a.restView, 680, 520)
 	click(t, tt, "Postpone 5 min")
 	if a.Engine.State.Status != "working" || a.Engine.State.RemainingSeconds != 300 || a.Engine.Summary(1).InterruptedCount != 1 {
@@ -240,9 +228,7 @@ func TestChineseAndKeyboardModalCancel(t *testing.T) {
 	a := testApp(t)
 	s := a.Engine.Settings
 	s.Language = "zh-CN"
-	if err := a.Engine.UpdateSettings(s); err != nil {
-		t.Fatal(err)
-	}
+	must(t, a.Engine.UpdateSettings(s))
 	tt := ui.NewTester(a.view, 820, 680)
 	if !tt.HasText("首页") || !tt.HasText("立即休息") {
 		t.Fatal(tt.Texts())
@@ -265,9 +251,7 @@ func TestSettingsAndAlertActions(t *testing.T) {
 	if !a.settingsDirty || a.settingsDraft.SoundEnabled {
 		t.Fatal("switch not bound")
 	}
-	if err := a.flushSettings(); err != nil {
-		t.Fatal(err)
-	}
+	must(t, a.flushSettings())
 	again, err := core.Open(a.Engine.Store.Dir, a.Engine.Now, "en")
 	if err != nil || again.Settings.SoundEnabled {
 		t.Fatal("setting not persisted", err)
@@ -328,9 +312,7 @@ func TestSettingsStatusDoesNotMoveControlsAndWorkIntervalSteps(t *testing.T) {
 	if a.settingsDraft.WorkMinutes != value+1 {
 		t.Fatalf("work interval keyboard step: got %d after %d", a.settingsDraft.WorkMinutes, value)
 	}
-	if err := a.flushSettings(); err != nil {
-		t.Fatal(err)
-	}
+	must(t, a.flushSettings())
 	again, err := core.Open(a.Engine.Store.Dir, a.Engine.Now, "en")
 	if err != nil || again.Settings.WorkMinutes != value+1 {
 		t.Fatalf("work interval not persisted: got %v, error %v", again, err)
@@ -343,9 +325,7 @@ func TestStrictBreakHelpFollowsSwitch(t *testing.T) {
 			a := testApp(t)
 			s := a.Engine.Settings
 			s.Language = language
-			if err := a.Engine.UpdateSettings(s); err != nil {
-				t.Fatal(err)
-			}
+			must(t, a.Engine.UpdateSettings(s))
 			a.settingsDraft = s
 			tt := ui.NewTester(a.settingsView, 440, 800)
 			tt.SetLocale(language)
@@ -393,9 +373,7 @@ func TestRestBackgroundColorSetting(t *testing.T) {
 	if a.settingsDraft.RestBackgroundColor != "#123456" {
 		t.Fatalf("custom color must ignore alpha: %q", a.settingsDraft.RestBackgroundColor)
 	}
-	if err := a.flushSettings(); err != nil {
-		t.Fatal(err)
-	}
+	must(t, a.flushSettings())
 	tt.Frame()
 	if !tt.HasText("Hex") {
 		t.Fatal("color picker closed after saving")
@@ -420,12 +398,8 @@ func TestRestBackgroundRendering(t *testing.T) {
 			a := testApp(t)
 			s := a.Engine.Settings
 			s.RestBackgroundColor = tc.background
-			if err := a.Engine.UpdateSettings(s); err != nil {
-				t.Fatal(err)
-			}
-			if err := a.Engine.StartRest("manual"); err != nil {
-				t.Fatal(err)
-			}
+			must(t, a.Engine.UpdateSettings(s))
+			must(t, a.Engine.StartRest("manual"))
 			if theme := restTheme(ui.Hex(tc.background)); theme.Text != tc.text {
 				t.Fatalf("text color: %+v", theme.Text)
 			}
@@ -453,9 +427,7 @@ func TestRestMessagesEditorAndViews(t *testing.T) {
 	if a.settingsDraft.RestMessages != "First message\nSecond message" {
 		t.Fatalf("edited messages: %q", a.settingsDraft.RestMessages)
 	}
-	if err := a.startRest(); err != nil {
-		t.Fatal(err)
-	}
+	must(t, a.startRest())
 	selected := a.Engine.RestMessage()
 	if selected != "First message" && selected != "Second message" {
 		t.Fatalf("unexpected message %q", selected)
@@ -479,9 +451,7 @@ func TestRestBackgroundSettingCompactLayout(t *testing.T) {
 			s := a.Engine.Settings
 			s.Language = language
 			s.RestBackgroundColor = "#abcdef"
-			if err := a.Engine.UpdateSettings(s); err != nil {
-				t.Fatal(err)
-			}
+			must(t, a.Engine.UpdateSettings(s))
 			a.settingsDraft = s
 			a.page = "settings"
 			tt := ui.NewTester(a.view, 680, 520)
@@ -559,13 +529,9 @@ func TestAlertHasTransparentCornersAndSnooze(t *testing.T) {
 		t.Fatal("composited notification corner has no antialiased pixels")
 	}
 	_, err := a.Engine.SaveReminder(core.Reminder{Title: "Water", IconKey: "bell", IntervalMinutes: 1, RequiresConfirmation: true, Enabled: true})
-	if err != nil {
-		t.Fatal(err)
-	}
+	must(t, err)
 	for range 60 {
-		if err := a.Engine.Tick(); err != nil {
-			t.Fatal(err)
-		}
+		must(t, a.Engine.Tick())
 	}
 	if a.Engine.Alert == nil || a.Engine.Alert.OccurrenceID == "" {
 		t.Fatal("missing reminder")
@@ -597,23 +563,17 @@ func TestPauseMenuUsesCurrentLanguage(t *testing.T) {
 	a := testApp(t)
 	tt := ui.NewTester(a.view, 820, 680)
 	click(t, tt, "Pause for")
-	if err := tt.ChooseMenuItem("1 hour"); err != nil {
-		t.Fatal(err)
-	}
+	must(t, tt.ChooseMenuItem("1 hour"))
 	if a.Engine.State.PauseUntil == nil || *a.Engine.State.PauseUntil-a.Engine.Now().Unix() != 3600 {
 		t.Fatal(a.Engine.State)
 	}
 	a.Engine.Resume()
 	s := a.Engine.Settings
 	s.Language = "zh-CN"
-	if err := a.Engine.UpdateSettings(s); err != nil {
-		t.Fatal(err)
-	}
+	must(t, a.Engine.UpdateSettings(s))
 	tt.Frame()
 	click(t, tt, "暂停至")
-	if err := tt.ChooseMenuItem("1 小时"); err != nil {
-		t.Fatal(err)
-	}
+	must(t, tt.ChooseMenuItem("1 小时"))
 	if a.Engine.State.PauseUntil == nil || *a.Engine.State.PauseUntil-a.Engine.Now().Unix() != 3600 {
 		t.Fatal("language changed pause duration", a.Engine.State)
 	}
@@ -667,9 +627,7 @@ func TestStatisticsSegmentedKeyboardAndLocale(t *testing.T) {
 	}
 	s := a.Engine.Settings
 	s.Language = "zh-CN"
-	if err := a.Engine.UpdateSettings(s); err != nil {
-		t.Fatal(err)
-	}
+	must(t, a.Engine.UpdateSettings(s))
 	tt.SetLocale("zh-CN")
 	tt.Frame()
 	if !tt.HasText("统计") || !tt.HasText("近七天") || a.days != 7 {
@@ -693,9 +651,7 @@ func TestLanguageSwitchUpdatesStatusErrorsAndTitles(t *testing.T) {
 	original := a.Engine.ListReminders()[0].Title
 	s := a.Engine.Settings
 	s.Language = "zh-CN"
-	if err := a.Engine.UpdateSettings(s); err != nil {
-		t.Fatal(err)
-	}
+	must(t, a.Engine.UpdateSettings(s))
 	a.settingsDraft = s
 	tt.Frame()
 	if !tt.HasText("已保存") || !tt.HasText("找不到提醒") || a.title() != "轻息" {
@@ -737,9 +693,7 @@ func TestRestBackgroundPresetSwatches(t *testing.T) {
 	if a.settingsDraft.RestBackgroundColor != "#0f1a16" || !a.settingsDirty {
 		t.Fatalf("forest swatch did not apply: %+v", a.settingsDraft)
 	}
-	if err := a.flushSettings(); err != nil {
-		t.Fatal(err)
-	}
+	must(t, a.flushSettings())
 	reopened, err := core.Open(a.Engine.Store.Dir, a.Engine.Now, "en")
 	if err != nil || reopened.Settings.RestBackgroundColor != "#0f1a16" {
 		t.Fatalf("preset color did not persist: %+v %v", reopened, err)
@@ -827,9 +781,7 @@ func TestRenderArtifacts(t *testing.T) {
 	if dir == "" {
 		t.Skip("set QINGXI_RENDER_DIR to export UI images")
 	}
-	if err := os.MkdirAll(dir, 0700); err != nil {
-		t.Fatal(err)
-	}
+	must(t, os.MkdirAll(dir, 0700))
 	if os.Getenv("QINGXI_UI_AUDIT") == "1" {
 		renderUIAudit(t, dir)
 		return
@@ -846,21 +798,11 @@ func TestRenderArtifacts(t *testing.T) {
 		if page == "settings" {
 			a.settingsDraft.ActiveSchedule.Enabled = true
 		}
-		img := ui.Render(a.view, 860, 900, 1)
-		f, err := os.Create(filepath.Join(dir, page+".png"))
-		if err != nil {
-			t.Fatal(err)
-		}
-		if err = png.Encode(f, img); err != nil {
-			t.Fatal(err)
-		}
-		f.Close()
+		writePreview(t, dir, page, ui.Render(a.view, 860, 900, 1))
 	}
 	settings := a.Engine.Settings
 	settings.Language = "zh-CN"
-	if err := a.Engine.UpdateSettings(settings); err != nil {
-		t.Fatal(err)
-	}
+	must(t, a.Engine.UpdateSettings(settings))
 	a.settingsDraft = settings
 	views := map[string]func(*ui.Context){"home-zh": a.view, "rest": a.restView, "alert": a.alertView}
 	a.page = "home"
@@ -868,9 +810,7 @@ func TestRenderArtifacts(t *testing.T) {
 	for _, name := range []string{"home-zh", "rest", "alert"} {
 		view := views[name]
 		if name == "rest" {
-			if err := a.Engine.StartRest("manual"); err != nil {
-				t.Fatal(err)
-			}
+			must(t, a.Engine.StartRest("manual"))
 		}
 		if name == "alert" {
 			a.Engine.Alert = &core.Alert{Kind: "reminder", OccurrenceID: "preview", Message: "起来活动一下，喝点水吧。", Icon: "water", RequiresConfirmation: true}
@@ -879,16 +819,18 @@ func TestRenderArtifacts(t *testing.T) {
 		if name == "alert" {
 			w, h = 460, 96
 		}
-		img := ui.Render(view, w, h, 1)
-		f, err := os.Create(filepath.Join(dir, name+".png"))
-		if err != nil {
-			t.Fatal(err)
-		}
-		if err = png.Encode(f, img); err != nil {
-			t.Fatal(err)
-		}
-		f.Close()
+		writePreview(t, dir, name, ui.Render(view, w, h, 1))
 	}
+}
+
+func writePreview(t *testing.T, dir, name string, img image.Image) {
+	t.Helper()
+	f, err := os.Create(filepath.Join(dir, name+".png"))
+	must(t, err)
+	err = png.Encode(f, img)
+	closeErr := f.Close()
+	must(t, err)
+	must(t, closeErr)
 }
 
 func renderUIAudit(t *testing.T, dir string) {
@@ -902,9 +844,7 @@ func renderUIAudit(t *testing.T, dir string) {
 				a := testApp(t)
 				s := a.Engine.Settings
 				s.Language = language
-				if err := a.Engine.UpdateSettings(s); err != nil {
-					t.Fatal(err)
-				}
+				must(t, a.Engine.UpdateSettings(s))
 				a.settingsDraft = s
 				a.page = page
 				title := "Take a moment to stand and stretch today!"
@@ -923,23 +863,10 @@ func renderUIAudit(t *testing.T, dir string) {
 				}
 				tt := ui.NewTester(a.view, size.width, size.height)
 				tt.SetLocale(language)
-				f, err := os.Create(filepath.Join(dir, page+"-"+language+"-"+size.name+".png"))
-				if err != nil {
-					t.Fatal(err)
-				}
-				if err = png.Encode(f, tt.Image()); err != nil {
-					t.Fatal(err)
-				}
-				f.Close()
+				name := page + "-" + language + "-" + size.name
+				writePreview(t, dir, name, tt.Image())
 				tt.SetDark(true)
-				f, err = os.Create(filepath.Join(dir, page+"-"+language+"-"+size.name+"-dark.png"))
-				if err != nil {
-					t.Fatal(err)
-				}
-				if err = png.Encode(f, tt.Image()); err != nil {
-					t.Fatal(err)
-				}
-				f.Close()
+				writePreview(t, dir, name+"-dark", tt.Image())
 			}
 		}
 	}
@@ -949,36 +876,24 @@ func seedStatisticsPreview(t *testing.T, a *App) {
 	t.Helper()
 	now := a.Engine.Now()
 	a.Engine.Now = func() time.Time { return now }
-	if err := a.Engine.StartRest("manual"); err != nil {
-		t.Fatal(err)
-	}
+	must(t, a.Engine.StartRest("manual"))
 	for range 13 {
 		now = now.Add(time.Second)
-		if err := a.Engine.Tick(); err != nil {
-			t.Fatal(err)
-		}
+		must(t, a.Engine.Tick())
 	}
-	if err := a.Engine.EndRest(true); err != nil {
-		t.Fatal(err)
-	}
+	must(t, a.Engine.EndRest(true))
 	r, err := a.Engine.SaveReminder(core.Reminder{Title: a.messages().PresetBlinkTitle(), Content: a.messages().PresetBlinkContent(), IconKey: "bell", IntervalMinutes: 1, RequiresConfirmation: true, Enabled: true})
-	if err != nil {
-		t.Fatal(err)
-	}
+	must(t, err)
 	for _, status := range []string{"completed", "dismissed", "expired"} {
 		for a.Engine.Alert == nil || a.Engine.Alert.OccurrenceID == "" {
 			now = now.Add(time.Second)
-			if err := a.Engine.Tick(); err != nil {
-				t.Fatal(err)
-			}
+			must(t, a.Engine.Tick())
 		}
 		id := a.Engine.Alert.OccurrenceID
 		occurrence, ok := a.Engine.Occurrence(id)
 		if !ok || occurrence.ReminderID != r.ID {
 			t.Fatal("unexpected preview reminder")
 		}
-		if err := a.Engine.FinishAlert(id, status); err != nil {
-			t.Fatal(err)
-		}
+		must(t, a.Engine.FinishAlert(id, status))
 	}
 }

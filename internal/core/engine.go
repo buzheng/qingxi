@@ -1,6 +1,7 @@
 package core
 
 import (
+	"cmp"
 	"fmt"
 	"math/rand/v2"
 	"path/filepath"
@@ -29,7 +30,7 @@ type Engine struct {
 	currentID                         string
 	currentDeadline                   int64
 	restMessage                       string
-	activeRestID, activeRestDate      string
+	activeRestDate                    string
 	locked, suspended, restartPending bool
 	lastCleanup                       string
 	scheduleWindow                    string
@@ -48,7 +49,6 @@ func Open(dir string, now func() time.Time, systemLanguage string) (*Engine, err
 	}
 	e.State = State{Status: "stopped", RemainingSeconds: int64(e.Settings.WorkMinutes * 60)}
 	e.scheduleWindow = e.Settings.ActiveSchedule.window(e.Now())
-	e.reminders = ReminderDocument{SchemaVersion: 1, Reminders: []Reminder{}}
 	found, err := e.Store.Read("reminders.json", &e.reminders, func() error {
 		if e.reminders.SchemaVersion != 1 {
 			return locales.WrapError(ErrUnsupportedSchema, "errorUnsupportedReminderSchema", map[string]any{"version": e.reminders.SchemaVersion})
@@ -80,8 +80,7 @@ func Open(dir string, now func() time.Time, systemLanguage string) (*Engine, err
 		return nil, err
 	}
 	if !found {
-		e.reminders = ReminderDocument{SchemaVersion: 1, Reminders: e.defaults()}
-		if err = e.Store.Write("reminders.json", e.reminders); err != nil {
+		if err = e.writeReminders(ReminderDocument{SchemaVersion: 1, Reminders: e.defaults()}); err != nil {
 			return nil, err
 		}
 	}
@@ -103,9 +102,10 @@ func (e *Engine) Locale() string {
 func (e *Engine) Messages() locales.Messages { return locales.In(e.Locale()) }
 func (e *Engine) defaults() []Reminder {
 	now := e.Now().Unix()
+	m := e.Messages()
 	return []Reminder{
-		{ID: newID(), PresetKind: ptr("blink"), IconKey: "bell", Title: e.Messages().PresetBlinkTitle(), Content: e.Messages().PresetBlinkContent(), IntervalMinutes: 10, CreatedAt: now, UpdatedAt: now},
-		{ID: newID(), PresetKind: ptr("water"), IconKey: "bell", Title: e.Messages().PresetWaterTitle(), Content: e.Messages().PresetWaterContent(), IntervalMinutes: 60, RequiresConfirmation: true, CreatedAt: now + 1, UpdatedAt: now + 1},
+		{ID: newID(), PresetKind: ptr("blink"), IconKey: "bell", Title: m.PresetBlinkTitle(), Content: m.PresetBlinkContent(), IntervalMinutes: 10, CreatedAt: now, UpdatedAt: now},
+		{ID: newID(), PresetKind: ptr("water"), IconKey: "bell", Title: m.PresetWaterTitle(), Content: m.PresetWaterContent(), IntervalMinutes: 60, RequiresConfirmation: true, CreatedAt: now + 1, UpdatedAt: now + 1},
 	}
 }
 func (e *Engine) UpdateSettings(s Settings) error {
@@ -126,13 +126,7 @@ func (e *Engine) ListReminders() []Reminder {
 		}
 	}
 	slices.SortStableFunc(r, func(a, b Reminder) int {
-		if a.CreatedAt < b.CreatedAt {
-			return -1
-		}
-		if a.CreatedAt > b.CreatedAt {
-			return 1
-		}
-		return 0
+		return cmp.Compare(a.CreatedAt, b.CreatedAt)
 	})
 	return r
 }
@@ -145,78 +139,74 @@ func (e *Engine) SaveReminder(r Reminder) (Reminder, error) {
 	if err := r.Validate(); err != nil {
 		return r, err
 	}
-	d := e.reminders
-	d.Reminders = slices.Clone(d.Reminders)
-	index := -1
-	for i, v := range d.Reminders {
-		if v.ID == r.ID && v.DeletedAt == nil {
-			index = i
-			break
-		}
-	}
-	if r.ID != "" && index < 0 {
-		return r, locales.Error("errorReminderNotFound")
-	}
-	if index < 0 {
+	i := e.reminderIndex(r.ID)
+	if r.ID == "" {
 		if len(e.ListReminders()) >= 20 {
 			return r, locales.Error("errorTooManyReminders")
 		}
-		r.ID = newID()
-		r.CreatedAt = e.Now().Unix()
+		r.ID, r.CreatedAt = newID(), e.Now().Unix()
 	} else {
-		r.CreatedAt = d.Reminders[index].CreatedAt
-		r.PresetKind = d.Reminders[index].PresetKind
+		if i < 0 {
+			return r, locales.Error("errorReminderNotFound")
+		}
+		old := e.reminders.Reminders[i]
+		r.CreatedAt, r.PresetKind = old.CreatedAt, old.PresetKind
 	}
-	r.UpdatedAt = e.Now().Unix()
-	r.DeletedAt = nil
-	if index < 0 {
-		d.Reminders = append(d.Reminders, r)
-	} else {
-		d.Reminders[index] = r
-	}
-	if err := e.cancelReminder(r.ID); err != nil {
-		return r, err
-	}
-	if err := e.Store.Write("reminders.json", d); err != nil {
-		return r, err
-	}
-	e.reminders = d
-	e.elapsed[r.ID] = 0
-	return r, nil
+	r.DeletedAt, r.UpdatedAt = nil, e.Now().Unix()
+	return r, e.replaceReminder(i, r)
+}
+func (e *Engine) reminderIndex(id string) int {
+	return slices.IndexFunc(e.reminders.Reminders, func(r Reminder) bool { return r.ID == id && r.DeletedAt == nil })
 }
 func (e *Engine) DeleteReminder(id string) error {
-	d := e.reminders
-	d.Reminders = slices.Clone(d.Reminders)
-	found := false
-	for i := range d.Reminders {
-		if d.Reminders[i].ID == id && d.Reminders[i].DeletedAt == nil {
-			d.Reminders[i].DeletedAt = ptr(e.Now().Unix())
-			d.Reminders[i].UpdatedAt = e.Now().Unix()
-			d.Reminders[i].Enabled = false
-			found = true
-			break
-		}
-	}
-	if !found {
+	i := e.reminderIndex(id)
+	if i < 0 {
 		return locales.Error("errorReminderNotFound")
 	}
-	if err := e.cancelReminder(id); err != nil {
+	r := e.reminders.Reminders[i]
+	r.UpdatedAt = e.Now().Unix()
+	r.DeletedAt, r.Enabled = ptr(r.UpdatedAt), false
+	return e.replaceReminder(i, r)
+}
+func replaceOrAppend[T any](items []T, i int, value T) []T {
+	next := slices.Clone(items)
+	if i < 0 {
+		return append(next, value)
+	}
+	next[i] = value
+	return next
+}
+
+func (e *Engine) replaceReminder(i int, r Reminder) error {
+	d := e.reminders
+	d.Reminders = replaceOrAppend(d.Reminders, i, r)
+	if id, ok := e.active[r.ID]; ok {
+		if err := e.FinishAlert(id, "dismissed"); err != nil {
+			return err
+		}
+	}
+	if err := e.writeReminders(d); err != nil {
 		return err
 	}
+	delete(e.elapsed, r.ID)
+	return nil
+}
+func (e *Engine) writeReminders(d ReminderDocument) error {
 	if err := e.Store.Write("reminders.json", d); err != nil {
 		return err
 	}
 	e.reminders = d
-	delete(e.elapsed, id)
 	return nil
+}
+func round(status string, start, seconds int64) State {
+	return State{Status: status, RoundStartAt: ptr(start), RoundEndAt: ptr(start + seconds), RemainingSeconds: seconds}
 }
 func (e *Engine) workOrWait(now time.Time) {
 	if e.Settings.ActiveSchedule.window(now) == "" {
 		e.State = State{Status: StatusOutsideSchedule}
 		return
 	}
-	n := now.Unix()
-	e.State = State{Status: "working", RoundStartAt: ptr(n), RoundEndAt: ptr(n + int64(e.Settings.WorkMinutes*60)), RemainingSeconds: int64(e.Settings.WorkMinutes * 60)}
+	e.State = round("working", now.Unix(), int64(e.Settings.WorkMinutes*60))
 }
 func (e *Engine) StartWork() error {
 	if e.locked || e.suspended {
@@ -231,7 +221,7 @@ func (e *Engine) StartWork() error {
 		e.restartPending = false
 		return nil
 	}
-	if err := e.finishRest("interrupted"); err != nil {
+	if err := e.updateRest("interrupted"); err != nil {
 		return err
 	}
 	e.restartPending = false
@@ -278,16 +268,13 @@ func (e *Engine) PostponeActiveRest() error {
 	if !e.activeRestCanBePostponed(now) {
 		return nil
 	}
-	if err := e.finishRest("interrupted"); err != nil {
+	if err := e.updateRest("interrupted"); err != nil {
 		return err
 	}
-	n := now.Unix()
 	if e.State.Status == "paused" {
-		e.State.PreviousStatus = ptr("working")
-		e.State.RemainingSeconds = postponeSeconds
-		e.State.PreRestReminderShown = false
+		e.State.setPausedRound("working", postponeSeconds)
 	} else {
-		e.State = State{Status: "working", RoundStartAt: ptr(n), RoundEndAt: ptr(n + postponeSeconds), RemainingSeconds: postponeSeconds}
+		e.State = round("working", now.Unix(), postponeSeconds)
 	}
 	e.Alert = nil
 	return nil
@@ -307,8 +294,7 @@ func (e *Engine) StartRest(source string) error {
 	if len(messages) > 0 {
 		e.restMessage = messages[rand.IntN(len(messages))]
 	}
-	n := e.Now().Unix()
-	e.State = State{Status: "resting", RoundStartAt: ptr(n), RoundEndAt: ptr(n + int64(e.Settings.RestSeconds)), RemainingSeconds: int64(e.Settings.RestSeconds)}
+	e.State = round("resting", e.Now().Unix(), int64(e.Settings.RestSeconds))
 	e.Alert = nil
 	return nil
 }
@@ -341,7 +327,7 @@ func (e *Engine) EndRest(emergency bool) error {
 	if emergency {
 		outcome = "interrupted"
 	}
-	if err := e.finishRest(outcome); err != nil {
+	if err := e.updateRest(outcome); err != nil {
 		return err
 	}
 	e.workOrWait(e.Now())
@@ -349,6 +335,10 @@ func (e *Engine) EndRest(emergency bool) error {
 }
 func (e *Engine) HasRest() bool {
 	return e.State.Status == "resting" || (e.State.Status == "paused" && e.State.PreviousStatus != nil && *e.State.PreviousStatus == "resting")
+}
+func (s *State) setPausedRound(status string, seconds int64) {
+	s.PreviousStatus, s.RemainingSeconds = ptr(status), seconds
+	s.PreRestReminderShown = false
 }
 func (e *Engine) Pause(seconds int64, tomorrow bool) {
 	if e.State.Status == "paused" || e.State.Status == "stopped" || e.State.Status == StatusOutsideSchedule {
@@ -402,12 +392,9 @@ func (e *Engine) Resume() {
 		e.State = State{Status: StatusOutsideSchedule}
 		return
 	}
-	n := now.Unix()
-	e.State.Status = status
-	e.State.PreviousStatus = nil
-	e.State.PauseUntil = nil
-	e.State.RoundStartAt = ptr(n)
-	e.State.RoundEndAt = ptr(n + e.State.RemainingSeconds)
+	resumed := round(status, now.Unix(), e.State.RemainingSeconds)
+	resumed.PreRestReminderShown = e.State.PreRestReminderShown
+	e.State = resumed
 }
 func (e *Engine) SetInactive(reason string, on bool) error {
 	was := e.locked || e.suspended
@@ -423,18 +410,13 @@ func (e *Engine) SetInactive(reason string, on bool) error {
 	if on && !was {
 		hadRest := e.HasRest()
 		if hadRest {
-			persistenceErr = e.finishRest("interrupted")
+			persistenceErr = e.updateRest("interrupted")
 		}
-		if e.State.Status == "working" || e.State.Status == "resting" {
-			e.restartPending = true
+		e.restartPending = e.State.Status == "working" || e.State.Status == "resting"
+		if e.restartPending {
 			e.State = State{Status: "stopped", RemainingSeconds: int64(e.Settings.WorkMinutes * 60)}
 		} else if hadRest {
-			e.State.PreviousStatus = ptr("working")
-			e.State.RemainingSeconds = int64(e.Settings.WorkMinutes * 60)
-			e.State.PreRestReminderShown = false
-			e.restartPending = false
-		} else {
-			e.restartPending = false
+			e.State.setPausedRound("working", int64(e.Settings.WorkMinutes*60))
 		}
 		e.Alert = nil
 	}
@@ -485,31 +467,34 @@ func (e *Engine) Tick() error {
 		return nil
 	}
 	if e.State.Status == "resting" {
-		if err := e.tickRest(); err != nil {
+		if err := e.updateRest(""); err != nil {
 			return err
 		}
 	}
-	if (e.State.Status == "working" || e.State.Status == "resting") && e.State.RoundEndAt != nil {
-		e.State.RemainingSeconds = max(0, *e.State.RoundEndAt-n)
-		if e.State.RemainingSeconds == 0 {
-			if e.State.Status == "working" {
-				if err := e.StartRest("scheduled"); err != nil {
-					return err
-				}
-			} else {
-				if err := e.finishRest("completed"); err != nil {
-					return err
-				}
-				e.workOrWait(now)
-			}
-		} else if e.State.Status == "working" && e.State.RemainingSeconds <= 30 && !e.State.PreRestReminderShown && e.inCurrentSchedule(now, *e.State.RoundEndAt) {
-			e.State.PreRestReminderShown = true
-			e.Alert = &Alert{Kind: "pre-rest", Icon: "monitorOff", Message: e.Messages().PreRestNotice(30, FormatDuration(e.Settings.RestSeconds, e.Locale())), Deadline: n + 5}
+	if e.State.RoundEndAt == nil {
+		return nil
+	}
+	e.State.RemainingSeconds = max(0, *e.State.RoundEndAt-n)
+	switch {
+	case e.State.RemainingSeconds == 0 && e.State.Status == "working":
+		if err := e.StartRest("scheduled"); err != nil {
+			return err
 		}
+	case e.State.RemainingSeconds == 0:
+		if err := e.updateRest("completed"); err != nil {
+			return err
+		}
+		e.workOrWait(now)
+	case e.State.Status == "working" && e.State.RemainingSeconds <= 30 && !e.State.PreRestReminderShown && e.inCurrentSchedule(now, *e.State.RoundEndAt):
+		e.State.PreRestReminderShown = true
+		e.Alert = &Alert{Kind: "pre-rest", Icon: "monitorOff", Message: e.PreRestNotice(), Deadline: n + 5}
 	}
 	return e.tickReminders(now)
 }
-func (e *Engine) Shutdown() error    { return e.finishRest("interrupted") }
+func (e *Engine) PreRestNotice() string {
+	return e.Messages().PreRestNotice(30, FormatDuration(e.Settings.RestSeconds, e.Locale()))
+}
+func (e *Engine) Shutdown() error    { return e.updateRest("interrupted") }
 func FormatCountdown(n int64) string { n = max(0, n); return fmt.Sprintf("%02d:%02d", n/60, n%60) }
 func FormatDuration(n int, language string) string {
 	m := locales.In(language)
@@ -522,7 +507,8 @@ func FormatDuration(n int, language string) string {
 	return m.DurationMinutesSeconds(n/60, n%60)
 }
 func (e *Engine) cleanup() error {
-	cutoff := date(e.Now().AddDate(0, 0, -89))
+	now := e.Now()
+	cutoff := date(now.AddDate(0, 0, -89))
 	for _, folder := range []string{"rest-activity", "reminder-activity"} {
 		days, err := e.Store.Days(folder)
 		if err != nil {
@@ -535,19 +521,22 @@ func (e *Engine) cleanup() error {
 						return err
 					}
 				}
+				if d == e.activeRestDate {
+					e.activeRestDate = ""
+				}
 				delete(e.restDays, d)
 				delete(e.reminderDays, d)
 			}
 		}
 	}
+	expired := now.AddDate(0, 0, -90).Unix()
 	d := e.reminders
-	d.Reminders = slices.DeleteFunc(slices.Clone(d.Reminders), func(r Reminder) bool { return r.DeletedAt != nil && *r.DeletedAt < e.Now().AddDate(0, 0, -90).Unix() })
+	d.Reminders = slices.DeleteFunc(slices.Clone(d.Reminders), func(r Reminder) bool { return r.DeletedAt != nil && *r.DeletedAt < expired })
 	if len(d.Reminders) != len(e.reminders.Reminders) {
-		if err := e.Store.Write("reminders.json", d); err != nil {
+		if err := e.writeReminders(d); err != nil {
 			return err
 		}
-		e.reminders = d
 	}
-	e.lastCleanup = date(e.Now())
+	e.lastCleanup = date(now)
 	return nil
 }

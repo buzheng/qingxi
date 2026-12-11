@@ -18,7 +18,7 @@ func (a *App) scheduleSettings(c *ui.Context) {
 	t := c.Theme()
 	schedule := a.settingsDraft.ActiveSchedule
 	enabled := schedule.Enabled
-	a.toggle(c, "active-schedule", m.ActiveSchedule(), &enabled, func() {
+	toggle(c, "active-schedule", m.ActiveSchedule(), &enabled, func() {
 		s := a.settingsDraft
 		s.ActiveSchedule.Enabled = enabled
 		a.scheduleDraft = nil
@@ -35,13 +35,12 @@ func (a *App) scheduleSettings(c *ui.Context) {
 		}
 	}
 	draft := a.scheduleDraft
-	a.field(c, m.ScheduleDays(), func() {
+	field(c, m.ScheduleDays(), func() {
 		ui.Row(c).FillWidth().Gap(6).Wrap().Children(func() {
-			for i, label := range [...]string{
+			for idx, label := range [...]string{
 				m.ScheduleMonday(), m.ScheduleTuesday(), m.ScheduleWednesday(),
 				m.ScheduleThursday(), m.ScheduleFriday(), m.ScheduleSaturday(), m.ScheduleSunday(),
 			} {
-				idx := i
 				on := draft.weekdays[idx]
 				pill := ui.ButtonBase(c.Key(idx)).MinWidth(38).Height(30).Padding(0, 10).Radius(999).Center().
 					Role(ui.RoleCheckBox).Checked(on).Label(label).Tooltip(label).
@@ -73,22 +72,23 @@ func (a *App) scheduleSettings(c *ui.Context) {
 		})
 	})
 	candidate := draft.schedule()
-	ui.Field(c.Key("schedule-start"), m.ScheduleStart(), func() {
+	err := candidate.Validate()
+	field(c.Key("schedule-start"), m.ScheduleStart(), func() {
 		ui.Row(c).Children(func() {
 			ui.TimeInput(c.Key("time"), &draft.start).Label(m.ScheduleStart()).OnChange(a.changeSchedule)
 		})
-	}).FillWidth()
-	ui.Field(c.Key("schedule-end"), m.ScheduleEnd(), func() {
+	})
+	field(c.Key("schedule-end"), m.ScheduleEnd(), func() {
 		ui.Row(c).Gap(10).AlignItems(ui.Center).Children(func() {
 			ui.TimeInput(c.Key("time"), &draft.end).Label(m.ScheduleEnd()).OnChange(a.changeSchedule)
-			if candidate.Validate() == nil && candidate.StartMinute > candidate.EndMinute {
+			if err == nil && candidate.StartMinute > candidate.EndMinute {
 				ui.Box(c).Padding(3, 9).Radius(999).Background(t.Accent.Alpha(.12)).Border(1, t.Accent.Alpha(.25)).Children(func() {
 					ui.Text(c, m.ScheduleEndsNextDay()).FontSize(11.5).FontWeight(500).TextColor(t.Accent).MaxLines(1)
 				})
 			}
 		})
-	}).FillWidth()
-	if err := candidate.Validate(); err != nil {
+	})
+	if err != nil {
 		ui.Text(c, locales.ErrorText(a.Engine.Locale(), err)).FontSize(12.5).TextColor(t.Danger).Role(ui.RoleAlert)
 	}
 }

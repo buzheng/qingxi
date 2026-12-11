@@ -7,83 +7,76 @@ import (
 	"time"
 )
 
-func (e *Engine) Occurrence(id string) (Occurrence, bool) {
+func (e *Engine) findOccurrence(id string) (ReminderDay, int) {
 	for _, d := range e.reminderDays {
-		for _, o := range d.Occurrences {
-			if o.ID == id {
-				return o, true
-			}
-		}
-	}
-	return Occurrence{}, false
-}
-func (e *Engine) updateOccurrence(id string, fn func(*Occurrence) error) error {
-	for key, d := range e.reminderDays {
 		for i, o := range d.Occurrences {
-			if o.ID != id {
-				continue
+			if o.ID == id {
+				return d, i
 			}
-			d.Occurrences = slices.Clone(d.Occurrences)
-			if err := fn(&d.Occurrences[i]); err != nil {
-				return err
-			}
-			if err := e.Store.Write("reminder-activity/"+key+".json", d); err != nil {
-				return err
-			}
-			e.reminderDays[key] = d
-			return nil
 		}
 	}
-	return locales.Error("errorOccurrenceNotFound")
+	return ReminderDay{}, -1
+}
+func (e *Engine) Occurrence(id string) (Occurrence, bool) {
+	d, i := e.findOccurrence(id)
+	if i < 0 {
+		return Occurrence{}, false
+	}
+	return d.Occurrences[i], true
+}
+func (e *Engine) saveOccurrence(d ReminderDay, i int, o Occurrence) error {
+	d.Occurrences = replaceOrAppend(d.Occurrences, i, o)
+	if err := e.Store.Write("reminder-activity/"+d.Date+".json", d); err != nil {
+		return err
+	}
+	e.reminderDays[d.Date] = d
+	return nil
 }
 func (e *Engine) FinishAlert(id, status string) error {
 	if status != "completed" && status != "dismissed" && status != "expired" {
 		return locales.Error("errorInvalidOccurrenceStatus")
 	}
-	o, ok := e.Occurrence(id)
-	if !ok {
-		return locales.Error("errorOccurrenceNotFound")
-	}
-	if o.Terminal() {
-		return nil
-	}
-	if err := e.updateOccurrence(id, func(o *Occurrence) error {
-		o.Status = status
-		o.EndedAt = ptr(e.Now().Unix())
-		if status == "completed" {
-			o.CompletedAt = ptr(e.Now().Unix())
-		}
-		return nil
-	}); err != nil {
-		return err
-	}
-	delete(e.active, o.ReminderID)
-	e.elapsed[o.ReminderID] = 0
-	delete(e.snoozed, id)
-	e.queue = slices.DeleteFunc(e.queue, func(v string) bool { return v == id })
-	if e.currentID == id {
-		e.currentID = ""
-		e.currentDeadline = 0
-	}
-	if e.Alert != nil && e.Alert.OccurrenceID == id {
-		e.Alert = nil
-	}
-	return nil
+	return e.resolveAlert(id, status)
 }
 func (e *Engine) SnoozeAlert(id string) error {
-	o, ok := e.Occurrence(id)
-	if !ok || o.Terminal() {
-		return locales.Error("errorReminderEnded")
+	return e.resolveAlert(id, "snoozed")
+}
+func (e *Engine) resolveAlert(id, status string) error {
+	d, i := e.findOccurrence(id)
+	if i < 0 || d.Occurrences[i].Terminal() {
+		if status == "snoozed" {
+			return locales.Error("errorReminderEnded")
+		}
+		if i < 0 {
+			return locales.Error("errorOccurrenceNotFound")
+		}
+		return nil
 	}
-	if err := e.updateOccurrence(id, func(o *Occurrence) error { o.Status = "snoozed"; o.EndedAt = nil; return nil }); err != nil {
+	o := d.Occurrences[i]
+	o.Status = status
+	if status == "snoozed" {
+		o.EndedAt = nil
+	} else {
+		o.EndedAt = ptr(e.Now().Unix())
+		if status == "completed" {
+			o.CompletedAt = o.EndedAt
+		}
+	}
+	if err := e.saveOccurrence(d, i, o); err != nil {
 		return err
 	}
-	e.snoozed[id] = 600
+	if status == "snoozed" {
+		e.snoozed[id] = 600
+	} else {
+		delete(e.active, o.ReminderID)
+		e.elapsed[o.ReminderID] = 0
+		delete(e.snoozed, id)
+	}
+	e.queue = slices.DeleteFunc(e.queue, func(v string) bool { return v == id })
 	if e.currentID == id {
 		e.currentID = ""
 		e.currentDeadline = 0
 	}
-	e.queue = slices.DeleteFunc(e.queue, func(v string) bool { return v == id })
 	if e.Alert != nil && e.Alert.OccurrenceID == id {
 		e.Alert = nil
 	}
@@ -97,12 +90,6 @@ func (e *Engine) DismissVisibleAlert() error {
 		return e.FinishAlert(e.Alert.OccurrenceID, "dismissed")
 	}
 	e.Alert = nil
-	return nil
-}
-func (e *Engine) cancelReminder(id string) error {
-	if occurrence, ok := e.active[id]; ok {
-		return e.FinishAlert(occurrence, "dismissed")
-	}
 	return nil
 }
 func (e *Engine) tickReminders(now time.Time) error {
@@ -134,32 +121,29 @@ func (e *Engine) tickReminders(now time.Time) error {
 		key := date(now)
 		d, ok := e.reminderDays[key]
 		if !ok {
-			d = ReminderDay{SchemaVersion: 1, Date: key, Occurrences: []Occurrence{}}
+			d = ReminderDay{SchemaVersion: 1, Date: key}
 		}
-		d.Occurrences = append(slices.Clone(d.Occurrences), o)
-		if err := e.Store.Write("reminder-activity/"+key+".json", d); err != nil {
+		if err := e.saveOccurrence(d, -1, o); err != nil {
 			return err
 		}
-		e.reminderDays[key] = d
 		e.elapsed[r.ID] = 0
 		e.active[r.ID] = o.ID
 		e.queue = append(e.queue, o.ID)
 	}
 	if e.currentID == "" && len(e.queue) > 0 && (e.State.RemainingSeconds > 30 || !e.inCurrentSchedule(now, *e.State.RoundEndAt)) {
 		id := e.queue[0]
-		o, ok := e.Occurrence(id)
-		if !ok || o.Terminal() {
+		d, i := e.findOccurrence(id)
+		if i < 0 || d.Occurrences[i].Terminal() {
 			e.queue = e.queue[1:]
 			return nil
 		}
-		if err := e.updateOccurrence(id, func(o *Occurrence) error {
-			o.Status = "shown"
-			if o.FirstShownAt == nil {
-				o.FirstShownAt = ptr(n)
-			}
-			o.DeliveryCount++
-			return nil
-		}); err != nil {
+		o := d.Occurrences[i]
+		o.Status = "shown"
+		if o.FirstShownAt == nil {
+			o.FirstShownAt = ptr(n)
+		}
+		o.DeliveryCount++
+		if err := e.saveOccurrence(d, i, o); err != nil {
 			return err
 		}
 		e.queue = e.queue[1:]
@@ -170,14 +154,12 @@ func (e *Engine) tickReminders(now time.Time) error {
 		}
 		e.currentDeadline = n + timeout
 		alert := &Alert{Kind: "reminder", OccurrenceID: id, Message: o.ReminderTitle, RequiresConfirmation: o.RequiresConfirmation, Deadline: e.currentDeadline, Icon: "bell"}
-		for _, r := range e.reminders.Reminders {
-			if r.ID == o.ReminderID {
-				if strings.TrimSpace(r.Content) != "" {
-					alert.Message = r.Content
-				}
-				alert.Icon = r.DisplayIcon()
-				break
+		if index := e.reminderIndex(o.ReminderID); index >= 0 {
+			r := e.reminders.Reminders[index]
+			if strings.TrimSpace(r.Content) != "" {
+				alert.Message = r.Content
 			}
+			alert.Icon = r.DisplayIcon()
 		}
 		e.Alert = alert
 	}

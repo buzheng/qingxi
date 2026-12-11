@@ -214,16 +214,6 @@ func (msgs Messages) Indefinitely() string {
 	return Catalog.Format(msgs.locale, "indefinitely", nil)
 }
 
-// PauseDuration says "Pause duration"
-// in the language the app shows.
-func PauseDuration() string { return In(i18n.Locale()).PauseDuration() }
-
-// PauseDuration says "Pause duration"
-// in the language of msgs.
-func (msgs Messages) PauseDuration() string {
-	return Catalog.Format(msgs.locale, "pauseDuration", nil)
-}
-
 // PauseFor says "Pause for"
 // in the language the app shows.
 func PauseFor() string { return In(i18n.Locale()).PauseFor() }

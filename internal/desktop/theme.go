@@ -4,73 +4,41 @@ import (
 	"math"
 
 	"github.com/egoist/mygo/ui"
-	"qingxi-mygo/internal/core"
 )
-
-type restColorPreset struct {
-	hex string
-	key string
-}
-
-var restColorPresets = []restColorPreset{
-	{hex: core.DefaultRestBackgroundColor, key: "black"},
-	{hex: "#0f1a16", key: "forest"},
-	{hex: "#111827", key: "midnight"},
-	{hex: "#1c1917", key: "charcoal"},
-	{hex: "#e7f0ec", key: "mist"},
-	{hex: "#f6f3ec", key: "parchment"},
-}
 
 // appTheme derives QingXi's forest-green visual palette from the system theme
 // while preserving system text scaling and high-contrast accessibility modes.
 func appTheme(c *ui.Context) *ui.Theme {
-	base := c.Theme()
-	prefs := c.Preferences()
-	if prefs.HighContrast {
-		// Respect OS high-contrast palettes (Windows Contrast Themes & macOS Increase Contrast).
-		t := *base
-		t.Radius = 10
+	t := *c.Theme()
+	t.Radius = 10
+	if c.Preferences().HighContrast {
 		return &t
 	}
-	t := *base
-	t.Radius = 10
-	if base.Dark {
-		t.Background = ui.Hex("#141816")
-		t.Surface = ui.Hex("#1c221f")
-		t.SurfaceHover = ui.Hex("#252d29")
-		t.SurfacePressed = ui.Hex("#2d3732")
-		t.Border = ui.Hex("#2c3530")
-		t.Text = ui.Hex("#ecf2ee")
-		t.TextMuted = ui.Hex("#96a69d")
-		t.Accent = ui.Hex("#3fb98c")
-		t.AccentHover = ui.Hex("#4ec99c")
-		t.AccentPressed = ui.Hex("#319f77")
-		t.AccentText = ui.Hex("#0b1a14")
-		t.InactiveAccent = ui.Hex("#356150")
-		t.Focus = ui.Hex("#3fb98c").Alpha(.85)
-		t.Selection = ui.Hex("#3fb98c").Alpha(.28)
-		t.Success = ui.Hex("#3fb98c")
-		t.Warning = ui.Hex("#e5a446")
-		t.Danger = ui.Hex("#e5655f")
-	} else {
-		t.Background = ui.Hex("#fafbf9")
-		t.Surface = ui.Hex("#f1f4f1")
-		t.SurfaceHover = ui.Hex("#e7ece8")
-		t.SurfacePressed = ui.Hex("#dce4de")
-		t.Border = ui.Hex("#dce3dd")
-		t.Text = ui.Hex("#18201c")
-		t.TextMuted = ui.Hex("#58675f")
-		t.Accent = ui.Hex("#268466")
-		t.AccentHover = ui.Hex("#1f7358")
-		t.AccentPressed = ui.Hex("#19614a")
-		t.AccentText = ui.Hex("#ffffff")
-		t.InactiveAccent = ui.Hex("#8ca89c")
-		t.Focus = ui.Hex("#268466").Alpha(.75)
-		t.Selection = ui.Hex("#268466").Alpha(.20)
-		t.Success = ui.Hex("#268466")
-		t.Warning = ui.Hex("#c97a1b")
-		t.Danger = ui.Hex("#c9403a")
+	color := func(light, dark string) ui.Color {
+		if t.Dark {
+			return ui.Hex(dark)
+		}
+		return ui.Hex(light)
 	}
+	t.Background = color("#fafbf9", "#141816")
+	t.Surface = color("#f1f4f1", "#1c221f")
+	t.SurfaceHover = color("#e7ece8", "#252d29")
+	t.SurfacePressed = color("#dce4de", "#2d3732")
+	t.Border = color("#dce3dd", "#2c3530")
+	t.Text = color("#18201c", "#ecf2ee")
+	t.TextMuted = color("#58675f", "#96a69d")
+	t.Accent = color("#268466", "#3fb98c")
+	t.AccentHover = color("#1f7358", "#4ec99c")
+	t.AccentPressed = color("#19614a", "#319f77")
+	t.AccentText = color("#ffffff", "#0b1a14")
+	t.InactiveAccent = color("#8ca89c", "#356150")
+	t.Warning = color("#c97a1b", "#e5a446")
+	t.Danger = color("#c9403a", "#e5655f")
+	t.Focus, t.Selection = t.Accent.Alpha(.75), t.Accent.Alpha(.20)
+	if t.Dark {
+		t.Focus, t.Selection = t.Accent.Alpha(.85), t.Accent.Alpha(.28)
+	}
+	t.Success = t.Accent
 	return &t
 }
 
@@ -116,30 +84,29 @@ func colorLuminance(color ui.Color) float64 {
 }
 
 func restTheme(color ui.Color) *ui.Theme {
-	luminance := colorLuminance(color)
-	theme := ui.DarkTheme()
-	theme.Radius = 10
-	if luminance > 0.179 {
+	var theme *ui.Theme
+	if colorLuminance(color) > 0.179 {
 		theme = ui.LightTheme()
-		theme.Radius = 10
 		theme.Text = ui.Hex("#000000")
-		theme.TextMuted = ui.Hex("#000000").Alpha(.62)
+		theme.TextMuted = theme.Text.Alpha(.62)
 		theme.Accent = ui.Hex("#268466")
 		theme.AccentText = ui.Hex("#ffffff")
-		theme.Surface = ui.Hex("#000000").Alpha(.07)
-		theme.SurfaceHover = ui.Hex("#000000").Alpha(.12)
-		theme.SurfacePressed = ui.Hex("#000000").Alpha(.18)
-		theme.Border = ui.Hex("#000000").Alpha(.14)
+		theme.Surface = theme.Text.Alpha(.07)
+		theme.SurfaceHover = theme.Text.Alpha(.12)
+		theme.SurfacePressed = theme.Text.Alpha(.18)
+		theme.Border = theme.Text.Alpha(.14)
 	} else {
+		theme = ui.DarkTheme()
 		theme.Text = ui.Hex("#ffffff")
-		theme.TextMuted = ui.Hex("#ffffff").Alpha(.68)
+		theme.TextMuted = theme.Text.Alpha(.68)
 		theme.Accent = ui.Hex("#3fb98c")
 		theme.AccentText = ui.Hex("#0b1a14")
-		theme.Surface = ui.Hex("#ffffff").Alpha(.10)
-		theme.SurfaceHover = ui.Hex("#ffffff").Alpha(.16)
-		theme.SurfacePressed = ui.Hex("#ffffff").Alpha(.22)
-		theme.Border = ui.Hex("#ffffff").Alpha(.18)
+		theme.Surface = theme.Text.Alpha(.10)
+		theme.SurfaceHover = theme.Text.Alpha(.16)
+		theme.SurfacePressed = theme.Text.Alpha(.22)
+		theme.Border = theme.Text.Alpha(.18)
 	}
+	theme.Radius = 10
 	theme.Background = color
 	return theme
 }

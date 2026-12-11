@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"math"
 	"runtime"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -24,8 +25,8 @@ func (a *App) view(c *ui.Context) {
 			ui.Box(c).FillWidth().Grow(1).MinHeight(0).Children(func() {
 				ui.Scroll(c.Key(a.page)).Fill().Children(func() {
 					pageContainer(c, func() {
-						if a.errorText() != "" && a.page != "editor" {
-							a.errorBanner(c)
+						if msg := a.errorText(); msg != "" && a.page != "editor" {
+							a.errorBanner(c, msg)
 						}
 						switch a.page {
 						case "settings":
@@ -54,55 +55,67 @@ func (a *App) view(c *ui.Context) {
 			}
 		})
 	})
-	if a.askDelete {
-		switch ui.AlertDialog(c, &a.askDelete, a.messages().DeleteReminder(), a.messages().DeleteReminderMessage(), a.messages().Cancel(), a.messages().Delete()) {
-		case 1:
-			a.act(func() error {
-				if err := a.Engine.DeleteReminder(a.draft.ID); err != nil {
-					return err
-				}
-				a.page = "reminders"
-				return nil
-			})
-		}
+	if !a.askDelete {
+		return
+	}
+	m := a.messages()
+	if ui.AlertDialog(c, &a.askDelete, m.DeleteReminder(), m.DeleteReminderMessage(), m.Cancel(), m.Delete()) == 1 {
+		a.finishEdit(a.Engine.DeleteReminder(a.draft.ID))
 	}
 }
 
-func (a *App) errorBanner(c *ui.Context) {
+func (a *App) errorBanner(c *ui.Context, msg string) {
 	t := c.Theme()
 	ui.Row(c.Key("error-banner")).FillWidth().Padding(10, 14).Gap(10).Radius(t.Radius).
 		Background(t.Danger.Alpha(.10)).Border(1, t.Danger.Alpha(.32)).AlignItems(ui.Center).Children(func() {
-		ui.Text(c, a.errorText()).FontSize(13).TextColor(t.Danger).Grow(1).MinWidth(0).Role(ui.RoleAlert)
-		ui.Button(c, a.messages().DismissError()).Radius(999).Shrink(0).OnClick(func() { a.errMsg = nil })
+		ui.Text(c, msg).FontSize(13).TextColor(t.Danger).Grow(1).MinWidth(0).Role(ui.RoleAlert)
+		pillButton(c, a.messages().DismissError()).Shrink(0).OnClick(func() { a.errMsg = nil })
 	})
 }
 
-func (a *App) heading(c *ui.Context, title string) ui.Element {
+func controlRow(c *ui.Context) ui.Element {
+	return ui.Row(c).FillWidth().Gap(12).AlignItems(ui.Center)
+}
+
+func pillButton(c *ui.Context, label string) ui.Element {
+	return ui.Button(c, label).Radius(999)
+}
+
+func heading(c *ui.Context, title string) ui.Element {
 	return ui.Text(c, title).FontSize(22).FontWeight(700).LetterSpacing(-0.3).Role(ui.RoleHeading).Level(1)
 }
 
-func (a *App) subheading(c *ui.Context, title string) {
+func subheading(c *ui.Context, title string) {
 	ui.Text(c, title).FontSize(13).FontWeight(600).TextColor(c.Theme().TextMuted).Role(ui.RoleHeading).Level(2)
 }
 
-func (a *App) surfaceCard(c *ui.Context, key string, fn func()) ui.Element {
+func cardStyle(c *ui.Context, card ui.Element, shadow float32) ui.Element {
 	t := c.Theme()
-	card := ui.Column(c.Key(key)).FillWidth().Padding(16).Gap(12).Radius(12).
-		Background(cardSurface(t)).Border(1, cardBorder(t))
+	card.Radius(12).Background(cardSurface(t)).Border(1, cardBorder(t))
 	if !t.Dark {
-		card.Shadow(0, 1, 3, 0, ui.RGBA(18, 32, 24, .05))
+		card.Shadow(0, 1, 3, 0, ui.RGBA(18, 32, 24, shadow))
 	}
-	return card.Children(fn)
+	return card
+}
+
+func surfaceCard(c *ui.Context, key string, fn func()) {
+	cardStyle(c, ui.Column(c.Key(key)), .05).FillWidth().Padding(16).Gap(12).Children(fn)
+}
+
+func (a *App) resume() {
+	a.Engine.Resume()
+	a.requestSync()
 }
 
 func (a *App) homeView(c *ui.Context) {
+	m := a.messages()
 	t := c.Theme()
 	e := a.Engine
 	waiting := e.State.Status == core.StatusOutsideSchedule
 	accent := statusColor(t, e.State.Status)
 
 	ui.Row(c).FillWidth().AlignItems(ui.Center).Gap(10).Children(func() {
-		a.heading(c, a.messages().Home()).Grow(1).MinWidth(0)
+		heading(c, m.Home()).Grow(1).MinWidth(0)
 	})
 
 	hero := ui.Column(c.Key("home-hero")).FillWidth().Padding(24, 24, 22, 24).Gap(18).Center().Radius(16).
@@ -110,6 +123,7 @@ func (a *App) homeView(c *ui.Context) {
 	if !t.Dark {
 		hero.Shadow(0, 2, 10, 0, ui.RGBA(18, 32, 24, .06))
 	}
+	plan := m.HomePlan(core.FormatDuration(e.Settings.WorkMinutes*60, e.Locale()), core.FormatDuration(e.Settings.RestSeconds, e.Locale()))
 	hero.Children(func() {
 		if !waiting {
 			total := float64(e.Settings.WorkMinutes * 60)
@@ -126,40 +140,40 @@ func (a *App) homeView(c *ui.Context) {
 				ui.Text(c, core.FormatCountdown(e.State.RemainingSeconds)).
 					FontSize(48).FontWeight(600).FontFeatures("tnum").LetterSpacing(-1.5).MaxLines(1)
 				if e.State.PauseUntil != nil {
-					ui.Text(c, a.messages().ResumeAt(time.Unix(*e.State.PauseUntil, 0).Local().Format("01-02 15:04"))).
+					ui.Text(c, m.ResumeAt(time.Unix(*e.State.PauseUntil, 0).Local().Format("01-02 15:04"))).
 						FontSize(11).FontFeatures("tnum").TextColor(t.TextMuted).MaxLines(1)
 				}
 			})
 			ui.Box(c).Padding(5, 12).Radius(999).Background(t.Surface).Border(1, t.Border.Alpha(.7)).Children(func() {
-				ui.Text(c, a.messages().HomePlan(core.FormatDuration(e.Settings.WorkMinutes*60, e.Locale()), core.FormatDuration(e.Settings.RestSeconds, e.Locale()))).
+				ui.Text(c, plan).
 					FontSize(12).TextColor(t.TextMuted).MaxLines(1)
 			})
 		} else {
 			ui.Column(c).Padding(24, 16).Center().Gap(12).Children(func() {
 				iconBadge(c, "moon", 52, 24, false)
 				ui.Text(c, a.status()).FontSize(17).FontWeight(600).TextColor(t.Text)
-				ui.Text(c, a.messages().HomePlan(core.FormatDuration(e.Settings.WorkMinutes*60, e.Locale()), core.FormatDuration(e.Settings.RestSeconds, e.Locale()))).
+				ui.Text(c, plan).
 					FontSize(12.5).TextColor(t.TextMuted)
 			})
 		}
 
 		ui.Row(c).Gap(8).Wrap().Center().Children(func() {
-			ui.PrimaryButton(c, a.messages().RestNow()).Radius(999).Disabled(e.HasRest()).OnClick(func() { a.act(a.startRest) })
+			ui.PrimaryButton(c, m.RestNow()).Radius(999).Disabled(e.HasRest()).OnClick(a.action(a.startRest))
 			if e.State.Status == "paused" {
-				ui.Button(c, a.messages().ResumeTimer()).Radius(999).OnClick(func() { e.Resume(); a.requestSync() })
+				pillButton(c, m.ResumeTimer()).OnClick(a.resume)
 			} else if !waiting {
-				ui.Button(c, a.messages().PauseBreaks()).Radius(999).Tooltip(a.messages().PauseBreaksHelp()).Disabled(e.State.Status == "stopped").OnClick(func() {
+				pillButton(c, m.PauseBreaks()).Tooltip(m.PauseBreaksHelp()).Disabled(e.State.Status == "stopped").OnClick(func() {
 					e.Pause(0, false)
 					a.requestSync()
 				})
-				ui.MenuButton(c.Key("pause-menu"), a.messages().PauseFor(), func(menu *ui.Menu) {
+				ui.MenuButton(c.Key("pause-menu"), m.PauseFor(), func(menu *ui.Menu) {
 					options := []struct {
 						label    string
 						seconds  int64
 						tomorrow bool
 					}{
-						{a.messages().PauseThirtyMinutes(), 1800, false}, {a.messages().PauseOneHour(), 3600, false},
-						{a.messages().PauseTwoHours(), 7200, false}, {a.messages().UntilTomorrow(), 0, true}, {a.messages().Indefinitely(), 0, false},
+						{m.PauseThirtyMinutes(), 1800, false}, {m.PauseOneHour(), 3600, false},
+						{m.PauseTwoHours(), 7200, false}, {m.UntilTomorrow(), 0, true}, {m.Indefinitely(), 0, false},
 					}
 					for _, option := range options {
 						if menu.Item(option.label).Chosen() {
@@ -170,7 +184,7 @@ func (a *App) homeView(c *ui.Context) {
 				}).Radius(999)
 			}
 			if !waiting {
-				ui.Button(c, a.messages().RestartTimer()).Radius(999).OnClick(func() { a.act(e.StartWork) })
+				pillButton(c, m.RestartTimer()).OnClick(a.action(e.StartWork))
 			}
 		})
 	})
@@ -179,7 +193,7 @@ func (a *App) homeView(c *ui.Context) {
 	ui.Row(c.Key("home-today-strip")).FillWidth().Padding(12, 16).Gap(10).Radius(12).
 		Background(cardSurface(t)).Border(1, cardBorder(t)).AlignItems(ui.Center).Children(func() {
 		ui.Box(c).Size(8, 8).Radius(4).Background(t.Accent.Alpha(.75)).Shrink(0)
-		ui.Text(c, a.messages().HomeTodaySummary(today.CompletedCount, core.FormatDuration(int(today.RestSeconds), e.Locale()))).
+		ui.Text(c, m.HomeTodaySummary(today.CompletedCount, core.FormatDuration(int(today.RestSeconds), e.Locale()))).
 			FontSize(12.5).FontFeatures("tnum").TextColor(t.TextMuted).Grow(1).MinWidth(0).MaxLines(1)
 	})
 
@@ -189,94 +203,83 @@ func (a *App) homeView(c *ui.Context) {
 }
 
 func (a *App) settingsView(c *ui.Context) {
+	m := a.messages()
 	t := c.Theme()
 	ui.Row(c).FillWidth().Height(34).Gap(8).AlignItems(ui.Center).Children(func() {
-		a.heading(c, a.messages().Settings()).Grow(1).MinWidth(0)
+		heading(c, m.Settings()).Grow(1).MinWidth(0)
 		if a.saveStatus != "" {
-			pillBg := t.Surface
-			pillText := t.TextMuted
-			pillBorder := t.Border.Alpha(.7)
+			bg, ink, border := t.Surface, t.TextMuted, t.Border.Alpha(.7)
 			switch a.saveStatus {
 			case "saved":
-				pillBg = t.Accent.Alpha(.12)
-				pillText = t.Accent
-				pillBorder = t.Accent.Alpha(.25)
+				bg, ink, border = t.Accent.Alpha(.12), t.Accent, t.Accent.Alpha(.25)
 			case "failed":
-				pillBg = t.Danger.Alpha(.12)
-				pillText = t.Danger
-				pillBorder = t.Danger.Alpha(.30)
+				bg, ink, border = t.Danger.Alpha(.12), t.Danger, t.Danger.Alpha(.30)
 			}
-			ui.Box(c).Padding(4, 10).Radius(999).Background(pillBg).Border(1, pillBorder).Shrink(0).Children(func() {
-				ui.Text(c, a.saveStatusText()).FontSize(11.5).FontWeight(500).TextColor(pillText).MaxLines(1)
+			ui.Box(c).Padding(4, 10).Radius(999).Background(bg).Border(1, border).Shrink(0).Children(func() {
+				ui.Text(c, a.saveStatusText()).FontSize(11.5).FontWeight(500).TextColor(ink).MaxLines(1)
 			})
 		}
 	})
 	s := a.settingsDraft
-	a.settingsSection(c, "break-schedule-settings", a.messages().BreakSchedule(), func() {
-		work := float64(s.WorkMinutes)
-		a.field(c, a.messages().WorkInterval(), func() {
-			ui.Row(c).FillWidth().Gap(12).AlignItems(ui.Center).Children(func() {
-				ui.Slider(c.Key("work-minutes"), &work, 5, 180).Step(1).Grow(1).MinWidth(0).Label(a.messages().WorkInterval()).OnChange(func() { s.WorkMinutes = int(work); a.changeSettings(s) })
-				ui.Text(c, core.FormatDuration(int(work)*60, a.Engine.Locale())).Width(84).Shrink(0).FontFeatures("tnum").FontWeight(500).TextAlign(ui.End)
+	save := func() { a.changeSettings(s) }
+	settingsSection(c, "break-schedule-settings", m.BreakSchedule(), func() {
+		slider := func(key, label string, value, lo, hi, seconds int, apply func(int)) {
+			pos := float64(value)
+			field(c, label, func() {
+				controlRow(c).Children(func() {
+					ui.Slider(c.Key(key), &pos, float64(lo), float64(hi)).Step(1).Grow(1).MinWidth(0).Label(label).OnChange(func() {
+						apply(int(pos))
+						save()
+					})
+					ui.Text(c, core.FormatDuration(seconds, a.Engine.Locale())).Width(84).Shrink(0).FontFeatures("tnum").FontWeight(500).TextAlign(ui.End)
+				})
 			})
-		})
-		durations := core.RestDurations()
-		index := 0.
-		for i, v := range durations {
-			if v == s.RestSeconds {
-				index = float64(i)
-			}
 		}
-		a.field(c, a.messages().BreakDuration(), func() {
-			ui.Row(c).FillWidth().Gap(12).AlignItems(ui.Center).Children(func() {
-				ui.Slider(c.Key("rest-duration"), &index, 0, float64(len(durations)-1)).Step(1).Grow(1).MinWidth(0).Label(a.messages().BreakDuration()).OnChange(func() { s.RestSeconds = durations[int(index)]; a.changeSettings(s) })
-				ui.Text(c, core.FormatDuration(durations[int(index)], a.Engine.Locale())).Width(84).Shrink(0).FontFeatures("tnum").FontWeight(500).TextAlign(ui.End)
-			})
-		})
+		slider("work-minutes", m.WorkInterval(), s.WorkMinutes, 5, 180, s.WorkMinutes*60, func(v int) { s.WorkMinutes = v })
+		durations := core.RestDurations()
+		slider("rest-duration", m.BreakDuration(), slices.Index(durations, s.RestSeconds), 0, len(durations)-1, s.RestSeconds, func(i int) { s.RestSeconds = durations[i] })
 		a.scheduleSettings(c)
 	})
-	a.settingsSection(c, "break-behavior-settings", a.messages().BreakBehavior(), func() {
+	settingsSection(c, "break-behavior-settings", m.BreakBehavior(), func() {
+		setColor := func(hex string) { s.RestBackgroundColor = hex; save() }
 		forced := s.RestPolicy == "forced"
-		ui.Field(c.Key("strict"), a.messages().StrictBreaks(), func() {
-			ui.Row(c).FillWidth().Gap(12).AlignItems(ui.Center).Children(func() {
-				ui.Switch(c.Key("strict-switch"), &forced).Description(a.messages().StrictBreakHelp()).OnChange(func() {
-					if forced {
-						s.RestPolicy = "forced"
-					} else {
-						s.RestPolicy = "skippable"
-					}
-					a.changeSettings(s)
+		field(c.Key("strict"), m.StrictBreaks(), func() {
+			controlRow(c).Children(func() {
+				ui.Switch(c.Key("strict-switch"), &forced).Description(m.StrictBreakHelp()).OnChange(func() {
+					s.SetStrict(forced)
+					save()
 				})
-				ui.Text(c, a.messages().StrictBreakHelp()).FontSize(12.5).TextColor(t.TextMuted).Grow(1).MinWidth(0)
+				ui.Text(c, m.StrictBreakHelp()).FontSize(12.5).TextColor(t.TextMuted).Grow(1).MinWidth(0)
 			})
-		}).FillWidth()
-		sound := s.SoundEnabled
-		a.toggle(c, "sound", a.messages().Sound(), &sound, func() { s.SoundEnabled = sound; a.changeSettings(s) })
-		ui.Field(c.Key("rest-background-field"), a.messages().RestBackgroundColor(), func() {
+		})
+		toggle(c, "sound", m.Sound(), &s.SoundEnabled, save)
+		field(c.Key("rest-background-field"), m.RestBackgroundColor(), func() {
 			color := ui.Hex(s.RestBackgroundColor)
 			ui.Row(c).Gap(12).AlignItems(ui.Center).Children(func() {
-				ui.ColorWell(c.Key("rest-background-color"), &color).Label(a.messages().RestBackgroundColor()).OnChange(func() {
-					s.RestBackgroundColor = fmt.Sprintf("#%02x%02x%02x", color.R, color.G, color.B)
-					a.changeSettings(s)
+				ui.ColorWell(c.Key("rest-background-color"), &color).Label(m.RestBackgroundColor()).OnChange(func() {
+					setColor(fmt.Sprintf("#%02x%02x%02x", color.R, color.G, color.B))
 				})
-				ui.Button(c, a.messages().ResetRestBackgroundColor()).Radius(999).OnClick(func() {
-					s.RestBackgroundColor = core.DefaultRestBackgroundColor
-					a.changeSettings(s)
+				pillButton(c, m.ResetRestBackgroundColor()).OnClick(func() {
+					setColor(core.DefaultRestBackgroundColor)
 				})
 			})
-		}).FillWidth()
-		ui.Field(c.Key("rest-background-presets"), "", func() {
+		})
+		field(c.Key("rest-background-presets"), "", func() {
 			ui.Row(c).Gap(8).Wrap().AlignItems(ui.Center).Children(func() {
-				for _, preset := range restColorPresets {
-					p := preset
+				for _, p := range []struct{ hex, key, label string }{
+					{core.DefaultRestBackgroundColor, "black", m.RestColorBlack()},
+					{"#0f1a16", "forest", m.RestColorForest()},
+					{"#111827", "midnight", m.RestColorMidnight()},
+					{"#1c1917", "charcoal", m.RestColorCharcoal()},
+					{"#e7f0ec", "mist", m.RestColorMist()},
+					{"#f6f3ec", "parchment", m.RestColorParchment()},
+				} {
 					selected := strings.EqualFold(s.RestBackgroundColor, p.hex)
 					swatchColor := ui.Hex(p.hex)
-					name := a.restColorName(p.key)
 					outer := ui.ButtonBase(c.Key("preset-color-"+p.key)).Size(26, 26).Radius(13).Center().
-						Label(name).Tooltip(name).Selected(selected).
+						Label(p.label).Tooltip(p.label).Selected(selected).
 						OnClick(func() {
-							s.RestBackgroundColor = p.hex
-							a.changeSettings(s)
+							setColor(p.hex)
 						})
 					if selected {
 						outer.Border(2, t.Accent)
@@ -290,120 +293,78 @@ func (a *App) settingsView(c *ui.Context) {
 					})
 				}
 			})
-		}).FillWidth()
-		a.field(c, a.messages().RestMessages(), func() {
+		})
+		field(c, m.RestMessages(), func() {
 			ui.TextArea(c.Key("rest-messages"), &s.RestMessages).FillWidth().Height(92).
-				Label(a.messages().RestMessages()).Placeholder(a.messages().RestMessagesPlaceholder()).
-				OnChange(func() { a.changeSettings(s) })
+				Label(m.RestMessages()).Placeholder(m.RestMessagesPlaceholder()).
+				OnChange(save)
 		})
 	})
-	a.settingsSection(c, "general-settings", a.messages().General(), func() {
+	settingsSection(c, "general-settings", m.General(), func() {
 		tags := append([]string{"system"}, locales.Catalog.Languages()...)
-		labels := []string{a.messages().LanguageSystem()}
+		labels := []string{m.LanguageSystem()}
 		for _, tag := range tags[1:] {
 			labels = append(labels, locales.In(tag).LanguageName())
 		}
-		selected := labels[0]
-		for i, tag := range tags {
-			if s.Language == tag {
-				selected = labels[i]
-			}
-		}
-		a.field(c, a.messages().Language(), func() {
-			ui.Select(c.Key("language"), &selected, labels).Width(180).Label(a.messages().Language()).OnChange(func() {
-				for i, label := range labels {
-					if label == selected {
-						s.Language = tags[i]
-						a.changeSettings(s)
-						break
-					}
-				}
+		selected := labels[slices.Index(tags, s.Language)]
+		field(c, m.Language(), func() {
+			ui.Select(c.Key("language"), &selected, labels).Width(180).Label(m.Language()).OnChange(func() {
+				s.Language = tags[slices.Index(labels, selected)]
+				save()
 			})
 		})
-		autostart := s.AutoStart
-		a.toggle(c, "autostart", a.messages().LaunchAtLogin(), &autostart, func() { s.AutoStart = autostart; a.changeSettings(s) })
+		toggle(c, "autostart", m.LaunchAtLogin(), &s.AutoStart, save)
 		if runtime.GOOS != "windows" {
-			countdown := s.ShowTrayCountdown
-			a.toggle(c, "tray-countdown", a.messages().MenuBarCountdown(), &countdown, func() { s.ShowTrayCountdown = countdown; a.changeSettings(s) })
+			toggle(c, "tray-countdown", m.MenuBarCountdown(), &s.ShowTrayCountdown, save)
 		}
 	})
-	a.settingsSection(c, "about-settings", a.messages().AboutAndUpdates(), func() {
-		a.field(c, a.messages().CurrentVersion(), func() {
-			ui.Row(c).FillWidth().Gap(12).AlignItems(ui.Center).Children(func() {
+	settingsSection(c, "about-settings", m.AboutAndUpdates(), func() {
+		field(c, m.CurrentVersion(), func() {
+			controlRow(c).Children(func() {
 				ui.Text(c, mygo.App.Version()).FontFeatures("tnum").FontWeight(500).MinWidth(0)
-				ui.Button(c, a.messages().CheckForUpdates()).Radius(999).Shrink(0).OnClick(func() { a.checkForUpdates(true) })
+				pillButton(c, m.CheckForUpdates()).Shrink(0).OnClick(func() { a.checkForUpdates(true) })
 			})
 		})
-		autoCheck := s.AutoCheckUpdates
-		a.toggle(c, "auto-check-updates", a.messages().AutoCheckUpdates(), &autoCheck, func() {
-			next := a.settingsDraft
-			next.AutoCheckUpdates = autoCheck
-			a.changeSettings(next)
-		})
+		toggle(c, "auto-check-updates", m.AutoCheckUpdates(), &s.AutoCheckUpdates, save)
 	})
-}
-
-func (a *App) restColorName(key string) string {
-	switch key {
-	case "forest":
-		return a.messages().RestColorForest()
-	case "midnight":
-		return a.messages().RestColorMidnight()
-	case "charcoal":
-		return a.messages().RestColorCharcoal()
-	case "mist":
-		return a.messages().RestColorMist()
-	case "parchment":
-		return a.messages().RestColorParchment()
-	default:
-		return a.messages().RestColorBlack()
-	}
 }
 
 // settingsSection draws a titled card whose fields share one aligned label column.
-func (a *App) settingsSection(c *ui.Context, key, title string, fn func()) {
-	t := c.Theme()
+func settingsSection(c *ui.Context, key, title string, fn func()) {
 	ui.Column(c.Key(key)).FillWidth().Gap(8).Children(func() {
 		ui.Box(c).Padding(0, 4).Children(func() {
-			a.subheading(c, title)
+			subheading(c, title)
 		})
-		card := ui.Column(c).FillWidth().Padding(16).Radius(12).
-			Background(cardSurface(t)).Border(1, cardBorder(t)).Role(ui.RoleGroup).Label(title)
-		if !t.Dark {
-			card.Shadow(0, 1, 3, 0, ui.RGBA(18, 32, 24, .04))
-		}
+		card := cardStyle(c, ui.Column(c), .04).FillWidth().Padding(16).Role(ui.RoleGroup).Label(title)
 		card.Children(func() {
 			ui.Form(c, fn).FillWidth()
 		})
 	})
 }
 
-func (a *App) field(c *ui.Context, label string, fn func()) { ui.Field(c, label, fn).FillWidth() }
-func (a *App) toggle(c *ui.Context, key, label string, value *bool, change func()) {
-	ui.Field(c.Key(key), label, func() { ui.Switch(c.Key(key+"-switch"), value).OnChange(change) }).FillWidth()
+func field(c *ui.Context, label string, fn func()) { ui.Field(c, label, fn).FillWidth() }
+func toggle(c *ui.Context, key, label string, value *bool, change func()) {
+	field(c.Key(key), label, func() { ui.Switch(c.Key(key+"-switch"), value).OnChange(change) })
 }
 
 func (a *App) remindersView(c *ui.Context) {
+	m := a.messages()
 	t := c.Theme()
 	reminders := a.Engine.ListReminders()
-	ui.Row(c).FillWidth().Gap(12).AlignItems(ui.Center).Children(func() {
-		a.heading(c, a.messages().Reminders()).Grow(1)
-		ui.PrimaryButton(c, a.messages().AddReminder()).Radius(999).Shrink(0).Disabled(len(reminders) >= 20).OnClick(func() {
-			a.draft = core.Reminder{IconKey: "bell", IntervalMinutes: 30, Enabled: true}
-			a.intervalMinutes = 30
-			a.page = "editor"
-			a.errMsg = nil
+	edit := func(r core.Reminder) {
+		a.draft, a.intervalMinutes = r, float64(r.IntervalMinutes)
+		a.page, a.errMsg = "editor", nil
+	}
+	controlRow(c).Children(func() {
+		heading(c, m.Reminders()).Grow(1)
+		ui.PrimaryButton(c, m.AddReminder()).Radius(999).Shrink(0).Disabled(len(reminders) >= 20).OnClick(func() {
+			edit(core.Reminder{IconKey: "bell", IntervalMinutes: 30, Enabled: true})
 		})
 	})
-	ui.Text(c, a.messages().ReminderIntervalHelp()).FontSize(12.5).TextColor(t.TextMuted)
+	ui.Text(c, m.ReminderIntervalHelp()).FontSize(12.5).TextColor(t.TextMuted)
 	ui.Column(c).FillWidth().Gap(10).Children(func() {
-		for _, reminder := range reminders {
-			r := reminder
-			row := ui.Row(c.Key(r.ID)).FillWidth().Gap(14).Padding(14, 16).Radius(12).
-				Background(cardSurface(t)).Border(1, cardBorder(t)).AlignItems(ui.Center)
-			if !t.Dark {
-				row.Shadow(0, 1, 3, 0, ui.RGBA(18, 32, 24, .04))
-			}
+		for _, r := range reminders {
+			row := cardStyle(c, ui.Row(c.Key(r.ID)), .04).FillWidth().Gap(14).Padding(14, 16).AlignItems(ui.Center)
 			if row.Hovered() {
 				row.Border(1, t.Accent.Alpha(.38))
 			}
@@ -415,115 +376,122 @@ func (a *App) remindersView(c *ui.Context) {
 						titleColor = t.TextMuted
 					}
 					ui.Text(c, r.Title).FontSize(14).FontWeight(600).TextColor(titleColor).MaxLines(2).Tooltip(r.Title)
-					ui.Text(c, a.messages().ReminderSummary(core.FormatDuration(r.IntervalMinutes*60, a.Engine.Locale()), a.confirmationLabel(r.RequiresConfirmation))).
-						FontSize(12).MaxLines(1).Tooltip(a.confirmationLabel(r.RequiresConfirmation)).TextColor(t.TextMuted)
+					confirmation := m.PassiveReminder()
+					if r.RequiresConfirmation {
+						confirmation = m.ConfirmationRequired()
+					}
+					ui.Text(c, m.ReminderSummary(core.FormatDuration(r.IntervalMinutes*60, a.Engine.Locale()), confirmation)).
+						FontSize(12).MaxLines(1).Tooltip(confirmation).TextColor(t.TextMuted)
 				})
-				enabled := r.Enabled
-				ui.Switch(c.Key(r.ID+"-enabled"), &enabled).Shrink(0).Label(a.messages().ReminderEnabledLabel(r.Title)).OnChange(func() {
-					r.Enabled = enabled
+				ui.Switch(c.Key(r.ID+"-enabled"), &r.Enabled).Shrink(0).Label(m.ReminderEnabledLabel(r.Title)).OnChange(func() {
 					a.act(func() error { _, err := a.Engine.SaveReminder(r); return err })
 				})
-				ui.Button(c.Key(r.ID+"-edit"), a.messages().Edit()).Radius(999).Shrink(0).Label(a.messages().ReminderEditLabel(r.Title)).OnClick(func() {
-					a.draft = r
-					a.intervalMinutes = float64(r.IntervalMinutes)
-					a.page = "editor"
-					a.errMsg = nil
+				pillButton(c.Key(r.ID+"-edit"), m.Edit()).Shrink(0).Label(m.ReminderEditLabel(r.Title)).OnClick(func() {
+					edit(r)
 				})
 			})
 		}
 	})
 	if len(reminders) == 0 {
-		a.surfaceCard(c, "reminders-empty", func() {
+		surfaceCard(c, "reminders-empty", func() {
 			ui.Column(c).FillWidth().Padding(18, 12).Center().Gap(10).Children(func() {
 				iconBadge(c, "bell", 44, 20, false)
-				ui.Text(c, a.messages().RemindersEmpty()).TextColor(t.TextMuted)
+				ui.Text(c, m.RemindersEmpty()).TextColor(t.TextMuted)
 			})
 		})
 	}
 }
 
-func (a *App) confirmationLabel(required bool) string {
-	if required {
-		return a.messages().ConfirmationRequired()
-	}
-	return a.messages().PassiveReminder()
-}
-
 func (a *App) editorView(c *ui.Context) {
+	m := a.messages()
 	t := c.Theme()
 	ui.Row(c).FillWidth().Gap(10).AlignItems(ui.Center).Children(func() {
-		iconButton(c, "back", "back", a.messages().BackToReminders(), false).Size(32, 32).OnClick(func() { a.page = "reminders" })
+		iconButton(c, "back", "back", m.BackToReminders(), false).Size(32, 32).OnClick(func() { a.page = "reminders" })
+		title := m.AddReminder()
 		if a.draft.ID != "" {
-			a.heading(c, a.messages().EditReminder())
-		} else {
-			a.heading(c, a.messages().AddReminder())
+			title = m.EditReminder()
 		}
+		heading(c, title)
 	})
 	selected := a.draft.DisplayIcon()
-	a.surfaceCard(c, "editor-main", func() {
-		a.field(c, a.messages().Icon(), func() {
+	surfaceCard(c, "editor-main", func() {
+		field(c, m.Icon(), func() {
 			ui.Grid(c).Columns(7).Width(294).Gap(6).Children(func() {
-				for _, key := range core.IconKeys {
-					k := key
-					name := a.iconName(k)
-					iconButton(c, "icon-"+k, k, name, selected == k).Selected(selected == k).OnClick(func() {
+				labels := map[string]string{
+					"bell":           m.IconBell(),
+					"monitorOff":     m.IconMonitorOff(),
+					"personStanding": m.IconPersonStanding(),
+					"accessibility":  m.IconAccessibility(),
+					"footprints":     m.IconFootprints(),
+					"mountain":       m.IconMountain(),
+					"wind":           m.IconWind(),
+					"heartPulse":     m.IconHeartPulse(),
+					"hand":           m.IconHand(),
+					"pill":           m.IconPill(),
+					"apple":          m.IconApple(),
+					"moon":           m.IconMoon(),
+					"blink":          m.PresetBlinkTitle(),
+					"water":          m.PresetWaterTitle(),
+				}
+				for _, k := range core.IconKeys {
+					iconButton(c, "icon-"+k, k, labels[k], selected == k).Selected(selected == k).OnClick(func() {
 						a.draft.IconKey = k
 						a.draft.IconCustomized = true
 					})
 				}
 			})
 		})
-		a.field(c, a.messages().Title(), func() {
-			ui.Column(c).FillWidth().Gap(4).Children(func() {
-				ui.TextInput(c.Key("reminder-title"), &a.draft.Title).FillWidth().Label(a.messages().Title()).Placeholder(a.messages().EditorTitlePlaceholder())
-				ui.Row(c).FillWidth().Justify(ui.End).Children(func() {
-					ui.Textf(c, "%d/40", utf8.RuneCountInString(a.draft.Title)).FontSize(11).FontFeatures("tnum").TextColor(t.TextMuted)
+		textField := func(label string, value *string, limit int, input func(*string) ui.Element) {
+			field(c, label, func() {
+				ui.Column(c).FillWidth().Gap(4).Children(func() {
+					input(value).FillWidth().Label(label)
+					ui.Row(c).FillWidth().Justify(ui.End).Children(func() {
+						ui.Textf(c, "%d/%d", utf8.RuneCountInString(*value), limit).FontSize(11).FontFeatures("tnum").TextColor(t.TextMuted)
+					})
 				})
 			})
+		}
+		textField(m.Title(), &a.draft.Title, 40, func(value *string) ui.Element {
+			return ui.TextInput(c.Key("reminder-title"), value).Placeholder(m.EditorTitlePlaceholder())
 		})
-		a.field(c, a.messages().Content(), func() {
-			ui.Column(c).FillWidth().Gap(4).Children(func() {
-				ui.TextArea(c.Key("reminder-content"), &a.draft.Content).FillWidth().Height(68).Label(a.messages().Content()).Placeholder(a.messages().EditorContentPlaceholder())
-				ui.Row(c).FillWidth().Justify(ui.End).Children(func() {
-					ui.Textf(c, "%d/160", utf8.RuneCountInString(a.draft.Content)).FontSize(11).FontFeatures("tnum").TextColor(t.TextMuted)
-				})
-			})
+		textField(m.Content(), &a.draft.Content, 160, func(value *string) ui.Element {
+			return ui.TextArea(c.Key("reminder-content"), value).Height(68).Placeholder(m.EditorContentPlaceholder())
 		})
 	})
-	a.surfaceCard(c, "editor-schedule", func() {
+	surfaceCard(c, "editor-schedule", func() {
 		ui.Form(c, func() {
-			a.field(c, a.messages().IntervalMinutes(), func() {
-				ui.NumberInput(c.Key("reminder-interval"), &a.intervalMinutes, 1, 240, 1).Label(a.messages().IntervalMinutes()).Description(a.messages().EditorIntervalHelp())
+			field(c, m.IntervalMinutes(), func() {
+				ui.NumberInput(c.Key("reminder-interval"), &a.intervalMinutes, 1, 240, 1).Label(m.IntervalMinutes()).Description(m.EditorIntervalHelp())
 			})
-			a.toggle(c, "confirmation", a.messages().ConfirmationRequired(), &a.draft.RequiresConfirmation, func() {})
-			a.toggle(c, "reminder-enabled", a.messages().Enabled(), &a.draft.Enabled, func() {})
+			toggle(c, "confirmation", m.ConfirmationRequired(), &a.draft.RequiresConfirmation, func() {})
+			toggle(c, "reminder-enabled", m.Enabled(), &a.draft.Enabled, func() {})
 		}).FillWidth()
 		minutes := a.intervalMinutes
 		if a.draft.RequiresConfirmation && minutes > 0 && minutes < 5 {
-			ui.Text(c, a.messages().ReminderHighFrequencyHelp()).FontSize(12.5).TextColor(t.Warning)
+			ui.Text(c, m.ReminderHighFrequencyHelp()).FontSize(12.5).TextColor(t.Warning)
 		}
 	})
 }
 
 func (a *App) editorCandidate() (core.Reminder, string) {
+	m := a.messages()
 	candidate := a.draft
 	minutes := a.intervalMinutes
-	validNumber := !math.IsNaN(minutes) && !math.IsInf(minutes, 0) && minutes >= 1 && minutes <= 240 && math.Trunc(minutes) == minutes
-	if validNumber {
+	candidate.IntervalMinutes = 0
+	if minutes >= 1 && minutes <= 240 && math.Trunc(minutes) == minutes {
 		candidate.IntervalMinutes = int(minutes)
-	} else {
-		candidate.IntervalMinutes = 0
 	}
-	if err := candidate.Validate(); err != nil || !validNumber {
+	if err := candidate.Validate(); err != nil {
+		titleLength := utf8.RuneCountInString(strings.TrimSpace(candidate.Title))
 		switch {
-		case strings.TrimSpace(candidate.Title) == "":
-			return candidate, a.messages().EditorTitleRequired()
-		case utf8.RuneCountInString(strings.TrimSpace(candidate.Title)) > 40:
-			return candidate, a.messages().EditorTitleTooLong()
+		case titleLength == 0:
+			return candidate, m.EditorTitleRequired()
+		case titleLength > 40:
+			return candidate, m.EditorTitleTooLong()
 		case utf8.RuneCountInString(candidate.Content) > 160:
-			return candidate, a.messages().EditorContentTooLong()
-		case !validNumber:
-			return candidate, a.messages().EditorIntervalInvalid()
+			return candidate, m.EditorContentTooLong()
+		case candidate.IntervalMinutes == 0:
+			return candidate, m.EditorIntervalInvalid()
 		default:
 			return candidate, locales.ErrorText(a.Engine.Locale(), err)
 		}
@@ -531,29 +499,33 @@ func (a *App) editorCandidate() (core.Reminder, string) {
 	return candidate, ""
 }
 
+func (a *App) finishEdit(err error) {
+	if err == nil {
+		a.page = "reminders"
+	}
+	a.errMsg = err
+	a.requestSync()
+}
+
 func (a *App) editorActions(c *ui.Context) {
+	m := a.messages()
 	t := c.Theme()
 	candidate, hint := a.editorCandidate()
 	ui.Column(c).FillWidth().AlignItems(ui.Center).Padding(12, 24).Background(t.Background).BorderWidth(1, 0, 0, 0).BorderColor(t.Border.Alpha(.8)).Shrink(0).Children(func() {
 		ui.Column(c).FillWidth().MaxWidth(640).Gap(8).Children(func() {
-			if a.errorText() != "" {
-				ui.Text(c, a.errorText()).FontSize(12.5).TextColor(t.Danger)
+			if msg := a.errorText(); msg != "" {
+				ui.Text(c, msg).FontSize(12.5).TextColor(t.Danger)
 			} else if hint != "" {
 				ui.Text(c, hint).FontSize(12.5).TextColor(t.TextMuted)
 			}
-			ui.Row(c).FillWidth().Gap(12).AlignItems(ui.Center).Children(func() {
-				ui.PrimaryButton(c, a.messages().Save()).Radius(999).Disabled(hint != "").OnClick(func() {
-					a.act(func() error {
-						if _, err := a.Engine.SaveReminder(candidate); err != nil {
-							return err
-						}
-						a.page = "reminders"
-						return nil
-					})
+			controlRow(c).Children(func() {
+				ui.PrimaryButton(c, m.Save()).Radius(999).Disabled(hint != "").OnClick(func() {
+					_, err := a.Engine.SaveReminder(candidate)
+					a.finishEdit(err)
 				})
 				if a.draft.ID != "" {
 					ui.Spacer(c)
-					ui.Button(c, a.messages().DeleteReminder()).Radius(999).TextColor(t.Danger).OnClick(func() { a.askDelete = true })
+					pillButton(c, m.DeleteReminder()).TextColor(t.Danger).OnClick(func() { a.askDelete = true })
 				}
 			})
 		})
@@ -561,65 +533,60 @@ func (a *App) editorActions(c *ui.Context) {
 }
 
 func (a *App) activityView(c *ui.Context) {
+	m := a.messages()
 	t := c.Theme()
-	rangeIndex := 0
-	if a.days == 7 {
-		rangeIndex = 1
-	}
-	ui.Row(c).FillWidth().Gap(12).AlignItems(ui.Center).Wrap().Children(func() {
-		a.heading(c, a.messages().Statistics()).Grow(1).MinWidth(120)
-		ui.Segmented(c.Key("statistics-range"), &rangeIndex, a.messages().Today(), a.messages().Last7Days()).
-			Shrink(0).Label(a.messages().StatisticsRange()).OnChange(func() {
-			if rangeIndex == 1 {
-				a.days = 7
-			} else {
-				a.days = 1
-			}
+	ranges := []int{1, 7}
+	rangeIndex := slices.Index(ranges, a.days)
+	controlRow(c).Wrap().Children(func() {
+		heading(c, m.Statistics()).Grow(1).MinWidth(120)
+		ui.Segmented(c.Key("statistics-range"), &rangeIndex, m.Today(), m.Last7Days()).
+			Shrink(0).Label(m.StatisticsRange()).OnChange(func() {
+			a.days = ranges[rangeIndex]
 		})
 	})
 
 	summary := a.Engine.Summary(a.days)
 	ui.Column(c).FillWidth().Gap(10).Children(func() {
-		ui.Box(c).Padding(0, 4).Children(func() { a.subheading(c, a.messages().BreakActivity()) })
-		a.metrics(c, [][2]string{
-			{strconv.Itoa(summary.CompletedCount), a.messages().Completed()},
-			{core.FormatDuration(int(summary.RestSeconds), a.Engine.Locale()), a.messages().RestTime()},
-			{strconv.Itoa(summary.SkippedCount), a.messages().Skipped()},
-			{strconv.Itoa(summary.InterruptedCount), a.messages().Interrupted()},
+		ui.Box(c).Padding(0, 4).Children(func() { subheading(c, m.BreakActivity()) })
+		metrics(c, [][2]string{
+			{strconv.Itoa(summary.CompletedCount), m.Completed()},
+			{core.FormatDuration(int(summary.RestSeconds), a.Engine.Locale()), m.RestTime()},
+			{strconv.Itoa(summary.SkippedCount), m.Skipped()},
+			{strconv.Itoa(summary.InterruptedCount), m.Interrupted()},
 		}, true)
 		if summary.TotalCount == 0 {
-			ui.Text(c, a.messages().RestActivityEmpty()).FontSize(12.5).TextColor(t.TextMuted)
+			ui.Text(c, m.RestActivityEmpty()).FontSize(12.5).TextColor(t.TextMuted)
 		}
 		if a.days == 7 && summary.RestSeconds > 0 {
-			a.surfaceCard(c, "daily-rest-card", func() {
-				ui.Text(c, a.messages().DailyRestTime()).FontSize(13.5).FontWeight(600)
+			surfaceCard(c, "daily-rest-card", func() {
+				ui.Text(c, m.DailyRestTime()).FontSize(13.5).FontWeight(600)
 				dailyRestChart(c, summary.Days, a.Engine.Locale())
 			})
 		}
 	})
 
 	ui.Column(c).FillWidth().Gap(10).Children(func() {
-		ui.Box(c).Padding(0, 4).Children(func() { a.subheading(c, a.messages().ReminderActivity()) })
+		ui.Box(c).Padding(0, 4).Children(func() { subheading(c, m.ReminderActivity()) })
 		rate := "—"
 		if summary.CompletionRate != nil {
 			rate = fmt.Sprintf("%.0f%%", *summary.CompletionRate*100)
 		}
-		a.metrics(c, [][2]string{
-			{strconv.Itoa(summary.ReminderCount), a.messages().RemindersLabel()},
-			{strconv.Itoa(summary.ConfirmationCount), a.messages().Confirmed()},
-			{rate, a.messages().CompletionRate()},
+		metrics(c, [][2]string{
+			{strconv.Itoa(summary.ReminderCount), m.RemindersLabel()},
+			{strconv.Itoa(summary.ConfirmationCount), m.Confirmed()},
+			{rate, m.CompletionRate()},
 		}, false)
 		if len(summary.ByReminder) == 0 {
-			ui.Text(c, a.messages().ReminderActivityEmpty()).FontSize(12.5).TextColor(t.TextMuted)
+			ui.Text(c, m.ReminderActivityEmpty()).FontSize(12.5).TextColor(t.TextMuted)
 		} else {
-			a.surfaceCard(c, "reminder-activity-list", func() {
+			surfaceCard(c, "reminder-activity-list", func() {
 				for i, r := range summary.ByReminder {
 					if i > 0 {
 						ui.Box(c).FillWidth().Height(1).Background(t.Border.Alpha(.6))
 					}
 					ui.Row(c.Key(r.ReminderID)).FillWidth().Gap(12).AlignItems(ui.Center).Children(func() {
 						ui.Text(c, r.ReminderTitle).FontSize(13.5).FontWeight(500).Grow(1).MinWidth(0).MaxLines(2).Tooltip(r.ReminderTitle)
-						value := a.messages().Passive()
+						value := m.Passive()
 						badgeBg := t.Surface
 						badgeText := t.TextMuted
 						if r.CompletionRate != nil {
@@ -637,15 +604,11 @@ func (a *App) activityView(c *ui.Context) {
 	})
 }
 
-func (a *App) metrics(c *ui.Context, values [][2]string, emphasizeFirst bool) {
+func metrics(c *ui.Context, values [][2]string, emphasizeFirst bool) {
 	t := c.Theme()
 	ui.Row(c).FillWidth().Gap(10).Wrap().AlignItems(ui.Stretch).Children(func() {
 		for i, v := range values {
-			card := ui.Column(c).Basis(110).MinWidth(104).Grow(1).Padding(14).Gap(6).Radius(12).
-				Background(cardSurface(t)).Border(1, cardBorder(t)).Role(ui.RoleGroup).Label(v[1])
-			if !t.Dark {
-				card.Shadow(0, 1, 3, 0, ui.RGBA(18, 32, 24, .04))
-			}
+			card := cardStyle(c, ui.Column(c), .04).Basis(110).MinWidth(104).Grow(1).Padding(14).Gap(6).Role(ui.RoleGroup).Label(v[1])
 			card.Children(func() {
 				val := ui.Text(c, v[0]).FontSize(22).FontWeight(700).FontFeatures("tnum").MinWidth(0).MaxLines(1).Tooltip(v[0])
 				if emphasizeFirst && i == 0 && v[0] != "0" {
@@ -658,46 +621,45 @@ func (a *App) metrics(c *ui.Context, values [][2]string, emphasizeFirst bool) {
 }
 
 func (a *App) restView(c *ui.Context) {
-	color := ui.Hex(a.Engine.Settings.RestBackgroundColor)
+	e := a.Engine
+	m := e.Messages()
+	color := ui.Hex(e.Settings.RestBackgroundColor)
 	theme := restTheme(color)
 	c.SetTheme(theme)
-	progress := float64(a.Engine.State.RemainingSeconds) / float64(max(1, a.Engine.Settings.RestSeconds))
+	progress := float64(e.State.RemainingSeconds) / float64(max(1, e.Settings.RestSeconds))
 
 	ui.Column(c).Fill().Padding(32).Center().Gap(22).Children(func() {
-		ui.Text(c, a.Engine.RestMessage()).FontSize(22).FontWeight(500).LetterSpacing(0.4).
+		ui.Text(c, e.RestMessage()).FontSize(22).FontWeight(500).LetterSpacing(0.4).
 			TextColor(theme.Text.Alpha(.88)).MaxWidthPercent(100).TextAlign(ui.Center)
 
 		restAtmosphereRing(c, progress, theme, func() {
-			ui.Text(c, core.FormatCountdown(a.Engine.State.RemainingSeconds)).
+			ui.Text(c, core.FormatCountdown(e.State.RemainingSeconds)).
 				FontSize(68).FontWeight(600).FontFeatures("tnum").LetterSpacing(-2).MaxLines(1)
-			if a.Engine.State.Status == "paused" {
+			if e.State.Status == "paused" {
 				ui.Box(c).Padding(4, 12).Radius(999).Background(theme.Surface).Border(1, theme.Border).Children(func() {
-					ui.Text(c, a.messages().Paused()).FontSize(12).FontWeight(600).TextColor(theme.TextMuted)
+					ui.Text(c, m.Paused()).FontSize(12).FontWeight(600).TextColor(theme.TextMuted)
 				})
 			}
 		})
 
-		if a.Engine.State.Status == "paused" {
-			ui.Button(c, a.messages().ResumeTimer()).Radius(999).OnClick(func() { a.Engine.Resume(); a.requestSync() })
+		if e.State.Status == "paused" {
+			pillButton(c, m.ResumeTimer()).OnClick(a.resume)
 		}
 
-		if a.Engine.Settings.RestPolicy == "forced" {
-			ui.Button(c, a.messages().EmergencyExit()).Radius(999).OnClick(func() { a.askExit = true; a.requestSync() })
+		if e.Settings.RestPolicy == "forced" {
+			pillButton(c, m.EmergencyExit()).OnClick(func() { a.askExit = true; a.requestSync() })
 		} else {
 			ui.Row(c).Gap(10).Wrap().Center().Children(func() {
-				ui.Button(c, a.messages().PostponeRest()).Radius(999).Disabled(!a.Engine.CanPostponeActiveRest()).OnClick(func() { a.act(a.Engine.PostponeActiveRest) })
-				ui.Button(c, a.messages().SkipBreak()).Radius(999).OnClick(func() { a.act(func() error { return a.Engine.EndRest(false) }) })
+				pillButton(c, m.PostponeRest()).Disabled(!e.CanPostponeActiveRest()).OnClick(a.action(e.PostponeActiveRest))
+				pillButton(c, m.SkipBreak()).OnClick(a.action(func() error { return e.EndRest(false) }))
 			})
 		}
-		if a.errorText() != "" {
-			ui.Text(c, a.errorText()).TextColor(theme.Text)
+		if msg := a.errorText(); msg != "" {
+			ui.Text(c, msg).TextColor(theme.Text)
 		}
 	})
-	if a.askExit {
-		switch ui.AlertDialog(c, &a.askExit, a.messages().EmergencyExit(), a.messages().EmergencyExitMessage(), a.messages().KeepResting(), a.messages().EndBreak()) {
-		case 1:
-			a.act(func() error { return a.Engine.EndRest(true) })
-		}
+	if a.askExit && ui.AlertDialog(c, &a.askExit, m.EmergencyExit(), m.EmergencyExitMessage(), m.KeepResting(), m.EndBreak()) == 1 {
+		a.act(func() error { return e.EndRest(true) })
 	}
 }
 
@@ -710,9 +672,10 @@ func (a *App) alertView(c *ui.Context) {
 	if alert == nil {
 		return
 	}
+	m := a.messages()
 	message := alert.Message
 	if alert.Kind == "pre-rest" {
-		message = a.messages().PreRestNotice(30, core.FormatDuration(a.Engine.Settings.RestSeconds, a.Engine.Locale()))
+		message = a.Engine.PreRestNotice()
 	}
 	container := ui.Column(c).Fill().Center()
 	opaqueFallback := runtime.GOOS == "windows" && !a.alertComposited
@@ -759,54 +722,18 @@ func (a *App) alertView(c *ui.Context) {
 			iconBadge(c, alert.Icon, 36, 18, true)
 			ui.Text(c, message).FontSize(13.5).FontWeight(500).LineHeight(1.3).Grow(1).MinWidth(0).MaxLines(2).Tooltip(message)
 			if alert.Kind == "pre-rest" {
-				ui.Button(c, a.messages().PostponeRest()).Radius(999).Disabled(!a.Engine.CanPostponeRest()).OnClick(func() {
+				pillButton(c, m.PostponeRest()).Disabled(!a.Engine.CanPostponeRest()).OnClick(func() {
 					a.Engine.PostponeRest()
 					a.requestSync()
 				})
-				iconButton(c, "close-alert", "close", a.messages().Close(), false).Size(32, 32).Radius(999).OnClick(func() { a.act(a.Engine.DismissVisibleAlert) })
-			} else if alert.Kind == "reminder" && alert.RequiresConfirmation {
-				ui.Button(c, a.messages().Snooze()).Radius(999).Label(a.messages().SnoozeHelp()).OnClick(func() {
-					id := alert.OccurrenceID
-					a.act(func() error { return a.Engine.SnoozeAlert(id) })
-				})
-				ui.PrimaryButton(c, a.messages().Complete()).Radius(999).OnClick(func() { id := alert.OccurrenceID; a.act(func() error { return a.Engine.FinishAlert(id, "completed") }) })
+			}
+			if alert.Kind == "reminder" && alert.RequiresConfirmation {
+				id := alert.OccurrenceID
+				pillButton(c, m.Snooze()).Label(m.SnoozeHelp()).OnClick(a.action(func() error { return a.Engine.SnoozeAlert(id) }))
+				ui.PrimaryButton(c, m.Complete()).Radius(999).OnClick(a.action(func() error { return a.Engine.FinishAlert(id, "completed") }))
 			} else {
-				iconButton(c, "close-alert", "close", a.messages().Close(), false).Size(32, 32).Radius(999).OnClick(func() { a.act(a.Engine.DismissVisibleAlert) })
+				iconButton(c, "close-alert", "close", m.Close(), false).Size(32, 32).Radius(999).OnClick(a.action(a.Engine.DismissVisibleAlert))
 			}
 		})
 	})
-}
-
-func (a *App) iconName(key string) string {
-	switch key {
-	case "blink":
-		return a.messages().PresetBlinkTitle()
-	case "water":
-		return a.messages().PresetWaterTitle()
-	case "bell":
-		return a.messages().IconBell()
-	case "monitorOff":
-		return a.messages().IconMonitorOff()
-	case "personStanding":
-		return a.messages().IconPersonStanding()
-	case "accessibility":
-		return a.messages().IconAccessibility()
-	case "footprints":
-		return a.messages().IconFootprints()
-	case "mountain":
-		return a.messages().IconMountain()
-	case "wind":
-		return a.messages().IconWind()
-	case "heartPulse":
-		return a.messages().IconHeartPulse()
-	case "hand":
-		return a.messages().IconHand()
-	case "pill":
-		return a.messages().IconPill()
-	case "apple":
-		return a.messages().IconApple()
-	case "moon":
-		return a.messages().IconMoon()
-	}
-	return a.messages().IconBell()
 }

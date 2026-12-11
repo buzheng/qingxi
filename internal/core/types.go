@@ -2,8 +2,10 @@ package core
 
 import (
 	"crypto/rand"
+	"encoding/hex"
 	"fmt"
 	"qingxi-mygo/locales"
+	"slices"
 	"strings"
 	"time"
 	"unicode/utf8"
@@ -34,11 +36,17 @@ func DefaultSettings() Settings {
 		AutoCheckUpdates: true, RestBackgroundColor: DefaultRestBackgroundColor, RestPolicy: "skippable", SoundEnabled: true, ShowTrayCountdown: true, Language: "system",
 	}
 }
+func (s *Settings) SetStrict(on bool) {
+	s.RestPolicy = "skippable"
+	if on {
+		s.RestPolicy = "forced"
+	}
+}
 func (s Settings) Validate() error {
 	if s.WorkMinutes < 5 || s.WorkMinutes > 180 {
 		return locales.Error("validationWorkInterval")
 	}
-	if !((s.RestSeconds >= 10 && s.RestSeconds < 60 && s.RestSeconds%10 == 0) || (s.RestSeconds >= 60 && s.RestSeconds <= 3600 && s.RestSeconds%60 == 0)) {
+	if !slices.Contains(restDurations, s.RestSeconds) {
 		return locales.Error("validationRestDuration")
 	}
 	if s.RestPolicy != "skippable" && s.RestPolicy != "forced" {
@@ -47,23 +55,24 @@ func (s Settings) Validate() error {
 	if len(s.RestBackgroundColor) != 7 || s.RestBackgroundColor[0] != '#' {
 		return locales.Error("validationRestBackgroundColor")
 	}
-	for _, ch := range s.RestBackgroundColor[1:] {
-		if !strings.ContainsRune("0123456789abcdefABCDEF", ch) {
-			return locales.Error("validationRestBackgroundColor")
-		}
+	if _, err := hex.DecodeString(s.RestBackgroundColor[1:]); err != nil {
+		return locales.Error("validationRestBackgroundColor")
 	}
 	if s.Language != "system" && !locales.Supports(s.Language) {
 		return locales.Error("validationLanguage")
 	}
 	return s.ActiveSchedule.Validate()
 }
-func RestDurations() []int {
+
+var restDurations = func() []int {
 	r := []int{10, 20, 30, 40, 50}
 	for n := 60; n <= 3600; n += 60 {
 		r = append(r, n)
 	}
 	return r
-}
+}()
+
+func RestDurations() []int { return slices.Clone(restDurations) }
 
 type State struct {
 	Status               string  `json:"status"`
@@ -110,13 +119,7 @@ func (r Reminder) Validate() error {
 	if r.IntervalMinutes < 1 || r.IntervalMinutes > 240 {
 		return locales.Error("validationReminderInterval")
 	}
-	valid := false
-	for _, k := range IconKeys {
-		if k == r.IconKey {
-			valid = true
-		}
-	}
-	if !valid {
+	if !slices.Contains(IconKeys, r.IconKey) {
 		return locales.Error("validationIcon")
 	}
 	if r.PresetKind != nil && *r.PresetKind != "blink" && *r.PresetKind != "water" {
@@ -193,9 +196,7 @@ type Alert struct {
 func ptr[T any](v T) *T { return &v }
 func newID() string {
 	var b [16]byte
-	if _, err := rand.Read(b[:]); err != nil {
-		panic(err)
-	}
+	rand.Read(b[:])
 	b[6] = (b[6] & 15) | 64
 	b[8] = (b[8] & 63) | 128
 	return fmt.Sprintf("%x-%x-%x-%x-%x", b[:4], b[4:6], b[6:8], b[8:10], b[10:])

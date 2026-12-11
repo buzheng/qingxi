@@ -2,6 +2,7 @@ package locales
 
 import (
 	"maps"
+	"slices"
 
 	"github.com/egoist/mygo/i18n"
 )
@@ -9,12 +10,8 @@ import (
 // Match resolves a preference list with the same matcher as MyGo's controls.
 func Match(preferred []string) string {
 	supported := Catalog.Languages()
-	if len(preferred) == 1 {
-		for _, tag := range supported {
-			if tag == preferred[0] {
-				return tag
-			}
-		}
+	if len(preferred) == 1 && slices.Contains(supported, preferred[0]) {
+		return preferred[0]
 	}
 	if tag := i18n.Match(preferred, supported); tag != "" {
 		return tag
@@ -23,12 +20,7 @@ func Match(preferred []string) string {
 }
 
 func Supports(tag string) bool {
-	for _, supported := range Catalog.Languages() {
-		if tag == supported {
-			return true
-		}
-	}
-	return false
+	return slices.Contains(Catalog.Languages(), tag)
 }
 
 // messageError keeps the message key until presentation, so an error follows
