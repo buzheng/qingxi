@@ -25,13 +25,16 @@ type Settings struct {
 	AutoCheckUpdates    bool           `json:"autoCheckUpdates"`
 	AutoStart           bool           `json:"autoStart"`
 	Language            string         `json:"language"`
+	Theme               string         `json:"theme"`
 }
 
 const DefaultRestBackgroundColor = "#000000"
 
+var Themes = []string{"system", "light", "dark"}
+
 func DefaultSettings() Settings {
 	return Settings{
-		WorkMinutes: 50, RestSeconds: 300,
+		WorkMinutes: 50, RestSeconds: 300, Theme: "system",
 		ActiveSchedule:   ActiveSchedule{Weekdays: [7]bool{true, true, true, true, true}, StartMinute: 9 * 60, EndMinute: 18 * 60},
 		AutoCheckUpdates: true, RestBackgroundColor: DefaultRestBackgroundColor, RestPolicy: "skippable", SoundEnabled: true, ShowTrayCountdown: true, Language: "system",
 	}
@@ -60,6 +63,9 @@ func (s Settings) Validate() error {
 	}
 	if s.Language != "system" && !locales.Supports(s.Language) {
 		return locales.Error("validationLanguage")
+	}
+	if !slices.Contains(Themes, s.Theme) {
+		return locales.Error("validationTheme")
 	}
 	return s.ActiveSchedule.Validate()
 }

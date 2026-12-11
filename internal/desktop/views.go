@@ -301,18 +301,22 @@ func (a *App) settingsView(c *ui.Context) {
 		})
 	})
 	settingsSection(c, "general-settings", m.General(), func() {
+		choice := func(key, label string, value *string, options, labels []string) {
+			selected := labels[slices.Index(options, *value)]
+			field(c, label, func() {
+				ui.Select(c.Key(key), &selected, labels).Width(180).Label(label).OnChange(func() {
+					*value = options[slices.Index(labels, selected)]
+					save()
+				})
+			})
+		}
 		tags := append([]string{"system"}, locales.Catalog.Languages()...)
 		labels := []string{m.LanguageSystem()}
 		for _, tag := range tags[1:] {
 			labels = append(labels, locales.In(tag).LanguageName())
 		}
-		selected := labels[slices.Index(tags, s.Language)]
-		field(c, m.Language(), func() {
-			ui.Select(c.Key("language"), &selected, labels).Width(180).Label(m.Language()).OnChange(func() {
-				s.Language = tags[slices.Index(labels, selected)]
-				save()
-			})
-		})
+		choice("language", m.Language(), &s.Language, tags, labels)
+		choice("theme", m.Appearance(), &s.Theme, core.Themes, []string{m.LanguageSystem(), m.ThemeLight(), m.ThemeDark()})
 		toggle(c, "autostart", m.LaunchAtLogin(), &s.AutoStart, save)
 		if runtime.GOOS != "windows" {
 			toggle(c, "tray-countdown", m.MenuBarCountdown(), &s.ShowTrayCountdown, save)

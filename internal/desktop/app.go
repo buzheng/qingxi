@@ -54,6 +54,7 @@ func Start(dir string, icon []byte, show bool) error {
 	if err != nil {
 		return err
 	}
+	mygo.Theme.SetSource(mygo.ThemeSource(e.Settings.Theme))
 	a := &App{Engine: e, page: "home", days: 1, rests: map[int64]*mygo.Window{}, settingsDraft: e.Settings, tone: makeTone()}
 	cleanup := native.Install()
 	a.main = mygo.NewWindow(mygo.WindowOptions{
@@ -355,6 +356,9 @@ func (a *App) applyLocale() {
 	mygo.App.SetLocale(language)
 }
 func (a *App) changeSettings(s core.Settings) {
+	if a.main != nil && s.Theme != a.settingsDraft.Theme {
+		mygo.Theme.SetSource(mygo.ThemeSource(s.Theme))
+	}
 	a.settingsDraft = s
 	a.settingsDirty = true
 	a.settingsDue = time.Now().Add(450 * time.Millisecond)

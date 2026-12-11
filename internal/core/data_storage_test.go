@@ -39,15 +39,20 @@ func TestOpenPreservesExistingSettingsAndOtherFiles(t *testing.T) {
 	}
 }
 
-func TestOldSettingsEnableAutomaticUpdateChecks(t *testing.T) {
+func TestOldSettingsUseDefaultsForNewFields(t *testing.T) {
 	dir := t.TempDir()
 	must(t, os.WriteFile(filepath.Join(dir, "settings.json"), []byte(`{"workMinutes":25}`), 0600))
 	e, err := Open(dir, time.Now, "en")
 	must(t, err)
-	if !e.Settings.AutoCheckUpdates || e.Settings.WorkMinutes != 25 {
+	if !e.Settings.AutoCheckUpdates || e.Settings.WorkMinutes != 25 || e.Settings.Theme != "system" {
 		t.Fatalf("unexpected migrated settings: %+v", e.Settings)
 	}
 	s := e.Settings
+	s.Theme = "invalid"
+	if e.UpdateSettings(s) == nil {
+		t.Fatal("invalid theme accepted")
+	}
+	s.Theme = "system"
 	s.AutoCheckUpdates = false
 	must(t, e.UpdateSettings(s))
 	e, err = Open(dir, time.Now, "en")

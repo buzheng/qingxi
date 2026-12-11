@@ -289,6 +289,37 @@ func TestSettingsSectionsGroupGeneralAndUpdates(t *testing.T) {
 	}
 }
 
+func TestAppearanceChoicesPersist(t *testing.T) {
+	a := testApp(t)
+	a.page = "settings"
+	a.settingsDraft.RestBackgroundColor = "#111827"
+	want := a.settingsDraft
+	tt := ui.NewTester(a.view, 680, 520)
+	tt.Scroll(500, 400, 0, 1000)
+	m := a.messages()
+	for _, option := range []struct{ label, value string }{
+		{m.ThemeDark(), "dark"}, {m.ThemeLight(), "light"}, {m.LanguageSystem(), "system"},
+	} {
+		click(t, tt, m.Appearance())
+		if option.value == "system" {
+			tt.Key(0, ui.KeyHome)
+			tt.Key(0, ui.KeyEnter)
+		} else {
+			click(t, tt, option.label)
+		}
+		if !a.settingsDirty || a.settingsDraft.Theme != option.value {
+			t.Fatalf("selecting %s staged %q", option.label, a.settingsDraft.Theme)
+		}
+		must(t, a.flushSettings())
+		reopened, err := core.Open(a.Engine.Store.Dir, a.Engine.Now, "en")
+		must(t, err)
+		want.Theme = option.value
+		if reopened.Settings != want {
+			t.Fatalf("unexpected settings after reopening: %+v", reopened.Settings)
+		}
+	}
+}
+
 func TestSettingsStatusDoesNotMoveControlsAndWorkIntervalSteps(t *testing.T) {
 	a := testApp(t)
 	a.page = "settings"
@@ -456,10 +487,10 @@ func TestRestBackgroundSettingCompactLayout(t *testing.T) {
 			a.page = "settings"
 			tt := ui.NewTester(a.view, 680, 520)
 			tt.SetLocale(language)
-			tt.Scroll(500, 400, 0, 400)
+			tt.Scroll(500, 400, 0, 250)
 			label := a.messages().ResetRestBackgroundColor()
 			r, ok := tt.Find(label)
-			if !ok || r.X < 0 || r.X+r.W > 680 || r.Y < 0 || r.Y+r.H > 520 {
+			if !ok || r.W <= 0 || r.H <= 0 || r.X < 0 || r.X+r.W > 680 || r.Y < 0 || r.Y+r.H > 520 {
 				t.Fatalf("reset button not visible in compact layout: %+v", r)
 			}
 			fieldLabel, ok := tt.Find(a.messages().RestBackgroundColor())
@@ -741,6 +772,12 @@ func TestBrandThemeRespectsLightDarkAndHighContrast(t *testing.T) {
 		}
 		if captured.Accent != wantAccent {
 			t.Fatalf("dark=%v: accent=%+v want=%+v", dark, captured.Accent, wantAccent)
+		}
+		accent := ui.Hex("#aa3366")
+		tt.SetPreferences(ui.Preferences{HighContrast: true, Accent: accent})
+		tt.Frame()
+		if captured.Accent != accent || captured.Dark != dark {
+			t.Fatal("high contrast did not preserve the desktop palette")
 		}
 	}
 }
