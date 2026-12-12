@@ -132,9 +132,13 @@ func restAtmosphereRing(c *ui.Context, progress float64, theme *ui.Theme, inner 
 	})
 }
 
-// dailyRestChart draws a 7-day rounded vertical bar chart with hover states and tooltips.
 func dailyRestChart(c *ui.Context, days []core.DaySummary, locale string) {
 	t := c.Theme()
+	dense := len(days) > 7
+	gap := float32(8)
+	if dense {
+		gap = 0
+	}
 	maxSeconds := int64(1)
 	for _, d := range days {
 		maxSeconds = max(maxSeconds, d.RestSeconds)
@@ -143,7 +147,7 @@ func dailyRestChart(c *ui.Context, days []core.DaySummary, locale string) {
 	const chartHeight float32 = 128
 	ui.Column(c.Key("daily-rest-chart")).FillWidth().Gap(10).Children(func() {
 		// Bars layer with subtle horizontal reference lines.
-		ui.Row(c).FillWidth().Height(chartHeight).Gap(8).AlignItems(ui.Stretch).Draw(func(p *ui.Painter, r ui.Rect) {
+		ui.Row(c).FillWidth().Height(chartHeight).Gap(gap).AlignItems(ui.Stretch).Draw(func(p *ui.Painter, r ui.Rect) {
 			lineColor := t.Border.Alpha(.55)
 			for _, frac := range []float32{0.0, 0.5, 1.0} {
 				y := r.Y + 6 + (r.H-10)*frac
@@ -162,6 +166,9 @@ func dailyRestChart(c *ui.Context, days []core.DaySummary, locale string) {
 				animRatio := col.Animate("h", ratio, 220*time.Millisecond)
 				col.Draw(func(p *ui.Painter, r ui.Rect) {
 					barW := min(float32(30), max(float32(14), r.W*.56))
+					if dense {
+						barW = r.W * .68
+					}
 					x := r.X + (r.W-barW)/2
 					bottom := r.Y + r.H - 4
 					usable := r.H - 12
@@ -183,6 +190,20 @@ func dailyRestChart(c *ui.Context, days []core.DaySummary, locale string) {
 				})
 			}
 		})
+
+		if dense {
+			ui.Row(c).FillWidth().Justify(ui.SpaceBetween).Children(func() {
+				const ticks = 6
+				for i := range ticks {
+					day := days[int(math.Round(float64(i*(len(days)-1))/(ticks-1)))]
+					label := ui.Text(c, day.Date[5:]).FontSize(11).FontFeatures("tnum").TextColor(t.TextMuted)
+					if i == ticks-1 {
+						label.FontWeight(600).TextColor(t.Text)
+					}
+				}
+			})
+			return
+		}
 
 		// Date labels and compact duration captions.
 		ui.Row(c).FillWidth().Gap(8).Children(func() {

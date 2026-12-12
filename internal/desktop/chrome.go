@@ -168,7 +168,7 @@ func (a *App) contentTopBar(c *ui.Context) {
 		BorderWidth(0, 0, 1, 0).BorderColor(t.Border.Alpha(.45)).Shrink(0).DragWindow()
 }
 
-func pageContainer(c *ui.Context, fn func()) {
+func pageTopPadding(c *ui.Context) float32 {
 	bar := c.TitleBar()
 	topPad := float32(22)
 	if bar.Height > 0 && bar.Right > 0 {
@@ -176,7 +176,11 @@ func pageContainer(c *ui.Context, fn func()) {
 	} else if bar.Height > 0 {
 		topPad = max(bar.Bottom+6, 36)
 	}
-	ui.Column(c).FillWidth().AlignItems(ui.Center).Padding(topPad, 24, 28, 24).Children(func() {
+	return topPad
+}
+
+func pageContainer(c *ui.Context, top, bottom float32, fn func()) {
+	ui.Column(c).FillWidth().Shrink(0).AlignItems(ui.Center).Padding(top, 24, bottom, 24).Children(func() {
 		ui.Column(c).FillWidth().MaxWidth(640).Gap(18).Children(fn)
 	})
 }

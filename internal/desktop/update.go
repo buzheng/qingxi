@@ -185,12 +185,17 @@ func (a *App) installUpdate() {
 	}()
 }
 
+func (a *App) showGeneralSettings() {
+	a.settingsTab = generalTab
+	a.show("settings")
+}
+
 func (a *App) postponeUpdate() {
 	u := &a.updates
 	if u.phase == updateAvailable || u.phase == updateInstallFailed {
 		u.phase, u.offer, u.err = updateIdle, nil, nil
 	}
-	a.show("settings")
+	a.showGeneralSettings()
 }
 
 func (a *App) restartUpdate() {
@@ -202,7 +207,7 @@ func (a *App) restartUpdate() {
 func (a *App) updatesView(c *ui.Context) {
 	m, u, t := a.messages(), &a.updates, c.Theme()
 	ui.Row(c).FillWidth().Gap(10).AlignItems(ui.Center).Children(func() {
-		iconButton(c, "back-settings", "back", m.Settings(), false).Size(32, 32).OnClick(func() { a.page = "settings" })
+		iconButton(c, "back-settings", "back", m.Settings(), false).Size(32, 32).OnClick(a.showGeneralSettings)
 		heading(c, m.SoftwareUpdate())
 	})
 	surfaceCard(c, "update-card", func() {
@@ -257,7 +262,7 @@ func (a *App) updatesView(c *ui.Context) {
 			return
 		case updateReady:
 			ui.Text(c, m.UpdateReady(u.offer.version)).FontWeight(500)
-			actions(m.RestartQingXi(), a.restartUpdate, m.UpdateOnNextLaunch(), func() { a.show("settings") })
+			actions(m.RestartQingXi(), a.restartUpdate, m.UpdateOnNextLaunch(), a.showGeneralSettings)
 			return
 		case updateCheckFailed:
 			ui.Text(c, m.UpdateCheckFailed(u.err.Error())).TextColor(t.Danger)

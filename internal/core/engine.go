@@ -503,7 +503,9 @@ func (e *Engine) TickWithIdle(idle time.Duration) (completed bool, err error) {
 		if e.State.Status == "working" && !e.inCurrentSchedule(now, *e.State.RoundEndAt) {
 			e.Alert = nil
 			e.State.PreRestReminderShown = false
-		} else if e.Alert.Deadline <= n {
+		} else if e.Alert.Deadline.Unix() <= n {
+			// Expire on the countdown's second even if this tick arrived a few
+			// milliseconds earlier than the one that displayed the warning.
 			e.Alert = nil
 		}
 	}
@@ -533,7 +535,7 @@ func (e *Engine) TickWithIdle(idle time.Duration) (completed bool, err error) {
 		e.workOrWait(now)
 	case e.State.Status == "working" && e.State.RemainingSeconds <= 30 && !e.State.PreRestReminderShown && e.inCurrentSchedule(now, *e.State.RoundEndAt):
 		e.State.PreRestReminderShown = true
-		e.Alert = &Alert{Kind: "pre-rest", Icon: "monitorOff", Message: e.PreRestNotice(), Deadline: n + 5}
+		e.Alert = &Alert{Kind: "pre-rest", Icon: "monitorOff", Message: e.PreRestNotice(), Deadline: now.Add(PreRestAlertDuration)}
 	}
 	return completed, e.tickReminders(now)
 }

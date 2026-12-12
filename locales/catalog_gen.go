@@ -704,6 +704,36 @@ func (msgs Messages) StrictBreakHelp() string {
 	return Catalog.Format(msgs.locale, "strictBreakHelp", nil)
 }
 
+// Breaks says "Breaks"
+// in the language the app shows.
+func Breaks() string { return In(i18n.Locale()).Breaks() }
+
+// Breaks says "Breaks"
+// in the language of msgs.
+func (msgs Messages) Breaks() string {
+	return Catalog.Format(msgs.locale, "breaks", nil)
+}
+
+// SettingsCategory says "Settings category"
+// in the language the app shows.
+func SettingsCategory() string { return In(i18n.Locale()).SettingsCategory() }
+
+// SettingsCategory says "Settings category"
+// in the language of msgs.
+func (msgs Messages) SettingsCategory() string {
+	return Catalog.Format(msgs.locale, "settingsCategory", nil)
+}
+
+// GeneralSettings says "General settings"
+// in the language the app shows.
+func GeneralSettings() string { return In(i18n.Locale()).GeneralSettings() }
+
+// GeneralSettings says "General settings"
+// in the language of msgs.
+func (msgs Messages) GeneralSettings() string {
+	return Catalog.Format(msgs.locale, "generalSettings", nil)
+}
+
 // General says "General"
 // in the language the app shows.
 func General() string { return In(i18n.Locale()).General() }
@@ -1042,6 +1072,16 @@ func Last7Days() string { return In(i18n.Locale()).Last7Days() }
 // in the language of msgs.
 func (msgs Messages) Last7Days() string {
 	return Catalog.Format(msgs.locale, "last7Days", nil)
+}
+
+// Last30Days says "Last 30 days"
+// in the language the app shows.
+func Last30Days() string { return In(i18n.Locale()).Last30Days() }
+
+// Last30Days says "Last 30 days"
+// in the language of msgs.
+func (msgs Messages) Last30Days() string {
+	return Catalog.Format(msgs.locale, "last30Days", nil)
 }
 
 // BreakActivity says "Break statistics"

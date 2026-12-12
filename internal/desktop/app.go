@@ -34,6 +34,8 @@ type App struct {
 	saveStatus         string
 	settingsDue        time.Time
 	settingsDraft      core.Settings
+	settingsTab        int
+	settingsScroll     [2]ui.ScrollState
 	scheduleDraft      *scheduleEditor
 	settingsDirty      bool
 	visibleAlert       string
@@ -336,7 +338,7 @@ func (a *App) syncAlert() {
 		a.visibleAlert = ""
 		return
 	}
-	key := fmt.Sprintf("%s:%s:%d", alert.Kind, alert.OccurrenceID, alert.Deadline)
+	key := fmt.Sprintf("%s:%s:%d", alert.Kind, alert.OccurrenceID, alert.Deadline.UnixNano())
 	if key != a.visibleAlert {
 		a.visibleAlert = key
 		d := mygo.Screen.DisplayNearestPoint(mygo.Screen.CursorScreenPoint())

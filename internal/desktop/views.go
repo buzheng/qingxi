@@ -23,8 +23,15 @@ func (a *App) view(c *ui.Context) {
 		ui.Column(c).Grow(1).MinWidth(0).FillHeight().Background(t.Background).Children(func() {
 			a.contentTopBar(c)
 			ui.Box(c).FillWidth().Grow(1).MinHeight(0).Children(func() {
-				ui.Scroll(c.Key(a.page)).Fill().Children(func() {
-					pageContainer(c, func() {
+				top := pageTopPadding(c)
+				var scroll *ui.ScrollState
+				if a.page == "settings" {
+					pageContainer(c, top, 14, func() { a.settingsHeader(c) })
+					top = 4
+					scroll = &a.settingsScroll[a.settingsTab]
+				}
+				ui.Scroll(c.Key(a.page)).FillWidth().Grow(1).MinHeight(0).TrackScroll(scroll).Children(func() {
+					pageContainer(c, top, 28, func() {
 						if msg := a.errorText(); msg != "" && a.page != "editor" {
 							a.errorBanner(c, msg)
 						}
@@ -202,11 +209,13 @@ func (a *App) homeView(c *ui.Context) {
 	}
 }
 
-func (a *App) settingsView(c *ui.Context) {
+const generalTab = 1
+
+func (a *App) settingsHeader(c *ui.Context) {
 	m := a.messages()
 	t := c.Theme()
 	ui.Row(c).FillWidth().Height(34).Gap(8).AlignItems(ui.Center).Children(func() {
-		heading(c, m.Settings()).Grow(1).MinWidth(0)
+		heading(c, m.Settings()).Shrink(0)
 		if a.saveStatus != "" {
 			bg, ink, border := t.Surface, t.TextMuted, t.Border.Alpha(.7)
 			switch a.saveStatus {
@@ -219,7 +228,18 @@ func (a *App) settingsView(c *ui.Context) {
 				ui.Text(c, a.saveStatusText()).FontSize(11.5).FontWeight(500).TextColor(ink).MaxLines(1)
 			})
 		}
+		ui.Spacer(c)
+		ui.Segmented(c.Key("settings-tab"), &a.settingsTab, m.Breaks(), m.General()).
+			FillEqually().Width(168).Shrink(0).Label(m.SettingsCategory())
 	})
+}
+
+func (a *App) settingsView(c *ui.Context) {
+	if a.settingsTab == generalTab {
+		a.generalSettings(c)
+		return
+	}
+	m, t := a.messages(), c.Theme()
 	s := a.settingsDraft
 	save := func() { a.changeSettings(s) }
 	settingsSection(c, "break-schedule-settings", m.BreakSchedule(), func() {
@@ -301,7 +321,13 @@ func (a *App) settingsView(c *ui.Context) {
 				OnChange(save)
 		})
 	})
-	settingsSection(c, "general-settings", m.General(), func() {
+}
+
+func (a *App) generalSettings(c *ui.Context) {
+	m := a.messages()
+	s := a.settingsDraft
+	save := func() { a.changeSettings(s) }
+	settingsSection(c, "general-settings", m.GeneralSettings(), func() {
 		choice := func(key, label string, value *string, options, labels []string) {
 			selected := labels[slices.Index(options, *value)]
 			field(c, label, func() {
@@ -540,29 +566,34 @@ func (a *App) editorActions(c *ui.Context) {
 func (a *App) activityView(c *ui.Context) {
 	m := a.messages()
 	t := c.Theme()
-	ranges := []int{1, 7}
+	ranges := []int{1, 7, 30}
 	rangeIndex := slices.Index(ranges, a.days)
 	controlRow(c).Wrap().Children(func() {
 		heading(c, m.Statistics()).Grow(1).MinWidth(120)
-		ui.Segmented(c.Key("statistics-range"), &rangeIndex, m.Today(), m.Last7Days()).
+		ui.Segmented(c.Key("statistics-range"), &rangeIndex, m.Today(), m.Last7Days(), m.Last30Days()).
 			Shrink(0).Label(m.StatisticsRange()).OnChange(func() {
 			a.days = ranges[rangeIndex]
 		})
 	})
 
 	summary := a.Engine.Summary(a.days)
+	seconds := summary.RestSeconds
+	duration := core.FormatDuration(int(seconds), a.Engine.Locale())
+	if a.days == 30 && seconds >= 60 {
+		duration = fmt.Sprintf("%d:%02d:%02d", seconds/3600, seconds/60%60, seconds%60)
+	}
 	ui.Column(c).FillWidth().Gap(10).Children(func() {
 		ui.Box(c).Padding(0, 4).Children(func() { subheading(c, m.BreakActivity()) })
 		metrics(c, [][2]string{
 			{strconv.Itoa(summary.CompletedCount), m.Completed()},
-			{core.FormatDuration(int(summary.RestSeconds), a.Engine.Locale()), m.RestTime()},
+			{duration, m.RestTime()},
 			{strconv.Itoa(summary.SkippedCount), m.Skipped()},
 			{strconv.Itoa(summary.InterruptedCount), m.Interrupted()},
 		}, true)
 		if summary.TotalCount == 0 {
 			ui.Text(c, m.RestActivityEmpty()).FontSize(12.5).TextColor(t.TextMuted)
 		}
-		if a.days == 7 && summary.RestSeconds > 0 {
+		if a.days > 1 && summary.RestSeconds > 0 {
 			surfaceCard(c, "daily-rest-card", func() {
 				ui.Text(c, m.DailyRestTime()).FontSize(13.5).FontWeight(600)
 				dailyRestChart(c, summary.Days, a.Engine.Locale())
@@ -611,9 +642,13 @@ func (a *App) activityView(c *ui.Context) {
 
 func metrics(c *ui.Context, values [][2]string, emphasizeFirst bool) {
 	t := c.Theme()
-	ui.Row(c).FillWidth().Gap(10).Wrap().AlignItems(ui.Stretch).Children(func() {
+	columns := len(values)
+	if width, _ := c.Size(); columns == 4 && width < 820 {
+		columns = 2
+	}
+	ui.Grid(c).FillWidth().Gap(10).Columns(columns).Children(func() {
 		for i, v := range values {
-			card := cardStyle(c, ui.Column(c), .04).Basis(110).MinWidth(104).Grow(1).Padding(14).Gap(6).Role(ui.RoleGroup).Label(v[1])
+			card := cardStyle(c, ui.Column(c), .04).MinWidth(0).Padding(14).Gap(6).Role(ui.RoleGroup).Label(v[1])
 			card.Children(func() {
 				val := ui.Text(c, v[0]).FontSize(22).FontWeight(700).FontFeatures("tnum").MinWidth(0).MaxLines(1).Tooltip(v[0])
 				if emphasizeFirst && i == 0 && v[0] != "0" {
@@ -707,9 +742,8 @@ func (a *App) alertView(c *ui.Context) {
 			row.Shadow(0, 1, 6, 0, ui.RGBA(0, 0, 0, shadowAlpha)).
 				InsetShadow(0, 1, 0, 0, ui.RGBA(255, 255, 255, .14))
 		}
-		if alert.Kind == "pre-rest" && alert.Deadline > 0 {
-			remaining := float32(alert.Deadline - a.Engine.Now().Unix())
-			frac := clamp01(float64(remaining) / 30.0)
+		if alert.Kind == "pre-rest" && !alert.Deadline.IsZero() {
+			reduceMotion := c.Preferences().ReduceMotion
 			row.DrawOver(func(p *ui.Painter, r ui.Rect) {
 				inset := float32(36)
 				usable := r.W - inset*2
@@ -718,8 +752,13 @@ func (a *App) alertView(c *ui.Context) {
 				}
 				y := r.Y + r.H - 3
 				p.Fill(ui.Rect{X: r.X + inset, Y: y, W: usable, H: 2}, t.Border.Alpha(.5), 1)
-				if frac > 0.01 {
+				remaining := alert.Deadline.Sub(a.Engine.Now())
+				frac := clamp01(float64(remaining) / float64(core.PreRestAlertDuration))
+				if frac > 0 {
 					p.Fill(ui.Rect{X: r.X + inset, Y: y, W: usable * frac, H: 2}, t.Accent, 1)
+					if !reduceMotion {
+						p.AnimationFrameRate(30)
+					}
 				}
 			})
 		}

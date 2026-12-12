@@ -198,10 +198,13 @@ type Summary struct {
 	CompletionRate                                              *float64
 	ByReminder                                                  []ReminderSummary
 }
+
+const PreRestAlertDuration = 5 * time.Second
+
 type Alert struct {
 	Kind, OccurrenceID, Message, Icon string
 	RequiresConfirmation              bool
-	Deadline                          int64
+	Deadline                          time.Time
 }
 
 func ptr[T any](v T) *T { return &v }

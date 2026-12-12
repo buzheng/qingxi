@@ -153,7 +153,7 @@ func (e *Engine) tickReminders(now time.Time) error {
 			timeout = 15
 		}
 		e.currentDeadline = n + timeout
-		alert := &Alert{Kind: "reminder", OccurrenceID: id, Message: o.ReminderTitle, RequiresConfirmation: o.RequiresConfirmation, Deadline: e.currentDeadline, Icon: "bell"}
+		alert := &Alert{Kind: "reminder", OccurrenceID: id, Message: o.ReminderTitle, RequiresConfirmation: o.RequiresConfirmation, Deadline: time.Unix(e.currentDeadline, 0), Icon: "bell"}
 		if index := e.reminderIndex(o.ReminderID); index >= 0 {
 			r := e.reminders.Reminders[index]
 			if strings.TrimSpace(r.Content) != "" {

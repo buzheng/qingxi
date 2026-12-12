@@ -117,7 +117,7 @@ func TestUpdateCheckErrorsAndRepeatedRequests(t *testing.T) {
 		t.Fatal("manual retry did not show the version")
 	}
 	a.postponeUpdate()
-	if a.updates.phase != updateIdle || a.page != "settings" {
+	if a.updates.phase != updateIdle || a.page != "settings" || a.settingsTab != generalTab {
 		t.Fatal("later did not dismiss the offer")
 	}
 }

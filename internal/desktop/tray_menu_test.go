@@ -18,12 +18,15 @@ func TestTrayCountdownVisibilityAndSettingPreservation(t *testing.T) {
 			s.ShowTrayCountdown = enabled
 			must(t, a.Engine.UpdateSettings(s))
 			a.settingsDraft = s
-			tt := ui.NewTester(a.settingsView, 600, 1000)
+			a.page = "settings"
+			tt := ui.NewTester(a.view, 860, 1000)
 			tt.SetLocale(language)
+			click(t, tt, a.messages().General())
 			visible := tt.HasText(a.messages().MenuBarCountdown())
 			if visible != (runtime.GOOS != "windows") {
 				t.Fatalf("settings visibility on %s: %v", runtime.GOOS, visible)
 			}
+			click(t, tt, a.messages().Breaks())
 			click(t, tt, a.messages().Sound())
 			must(t, a.flushSettings())
 			reopened, err := core.Open(a.Engine.Store.Dir, a.Engine.Now, "en")

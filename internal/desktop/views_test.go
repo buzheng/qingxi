@@ -271,7 +271,15 @@ func TestSettingsAndAlertActions(t *testing.T) {
 func TestSettingsSectionsGroupGeneralAndUpdates(t *testing.T) {
 	a := testApp(t)
 	m := a.messages()
-	tt := ui.NewTester(a.settingsView, 680, 1400)
+	a.page = "settings"
+	tt := ui.NewTester(a.view, 680, 520)
+	if !tt.HasText(m.BreakSchedule()) || !tt.HasText(m.BreakBehavior()) || tt.HasText(m.Language()) || tt.HasText(m.AboutAndUpdates()) {
+		t.Fatal("expected only break settings on first visit", tt.Texts())
+	}
+	click(t, tt, m.General())
+	if tt.HasText(m.BreakSchedule()) || tt.HasText(m.BreakBehavior()) {
+		t.Fatal("break controls still visible on General")
+	}
 	find := func(label string) ui.Rect {
 		t.Helper()
 		r, ok := tt.Find(label)
@@ -280,7 +288,7 @@ func TestSettingsSectionsGroupGeneralAndUpdates(t *testing.T) {
 		}
 		return r
 	}
-	general, language, autostart := find(m.General()), find(m.Language()), find(m.LaunchAtLogin())
+	general, language, autostart := find(m.GeneralSettings()), find(m.Language()), find(m.LaunchAtLogin())
 	about, version, check, autoCheck := find(m.AboutAndUpdates()), find(m.CurrentVersion()), find(m.CheckForUpdates()), find(m.AutoCheckUpdates())
 	if !(general.Y < language.Y && language.Y < autostart.Y && autostart.Y < about.Y && about.Y < version.Y && version.Y < autoCheck.Y) {
 		t.Fatalf("settings sections out of order: general=%v language=%v autostart=%v about=%v version=%v autoCheck=%v", general, language, autostart, about, version, autoCheck)
@@ -290,14 +298,48 @@ func TestSettingsSectionsGroupGeneralAndUpdates(t *testing.T) {
 	}
 }
 
+func TestSettingsTabsKeepScrollAndPendingEdits(t *testing.T) {
+	a := testApp(t)
+	a.page = "settings"
+	a.settingsDraft.ActiveSchedule.Enabled = true
+	m := a.messages()
+	tt := ui.NewTester(a.view, 680, 520)
+	header, _ := tt.Find(m.General())
+	tt.Scroll(500, 400, 0, 1000)
+	if r, ok := tt.Find(m.General()); !ok || r != header {
+		t.Fatal("settings tabs moved with the form")
+	}
+	click(t, tt, m.RestMessages())
+	tt.Type("Take a walk")
+	before, ok := tt.Find(m.RestMessages())
+	if !ok || before.H == 0 {
+		t.Fatal("break messages not visible after scrolling")
+	}
+	click(t, tt, m.General())
+	click(t, tt, m.AutoCheckUpdates())
+	click(t, tt, m.General())
+	tt.Key(0, ui.KeyLeft)
+	if after, ok := tt.Find(m.RestMessages()); !ok || after != before {
+		t.Fatalf("lost break scroll position: before=%v after=%v", before, after)
+	}
+	tt.Key(0, ui.KeyRight)
+	if !tt.HasText(m.AboutAndUpdates()) || !a.settingsDirty {
+		t.Fatal("keyboard tab change lost the settings draft")
+	}
+	must(t, a.flushSettings())
+	if a.Engine.Settings.RestMessages != "Take a walk" || a.Engine.Settings.AutoCheckUpdates {
+		t.Fatalf("lost edits across tabs: %+v", a.Engine.Settings)
+	}
+}
+
 func TestAppearanceChoicesPersist(t *testing.T) {
 	a := testApp(t)
 	a.page = "settings"
 	a.settingsDraft.RestBackgroundColor = "#111827"
 	want := a.settingsDraft
 	tt := ui.NewTester(a.view, 680, 520)
-	tt.Scroll(500, 400, 0, 1000)
 	m := a.messages()
+	click(t, tt, m.General())
 	for _, option := range []struct{ label, value string }{
 		{m.ThemeDark(), "dark"}, {m.ThemeLight(), "light"}, {m.LanguageSystem(), "system"},
 	} {
@@ -580,6 +622,47 @@ func TestAlertHasTransparentCornersAndSnooze(t *testing.T) {
 	}
 }
 
+func TestPreRestProgressTracksPopupLifetime(t *testing.T) {
+	a := testApp(t)
+	a.alertComposited = true
+	start := time.Unix(*a.Engine.State.RoundEndAt-30, 650_000_000)
+	now := start
+	a.Engine.Now = func() time.Time { return now }
+	must(t, a.Engine.Tick())
+	if a.Engine.Alert == nil || a.Engine.Alert.Deadline.Sub(start) != 5*time.Second {
+		t.Fatal("expected a five-second warning")
+	}
+	// Measure the painted bar near the bottom edge, away from the controls.
+	width := func() int {
+		img := ui.Render(a.alertView, 460, 96, 1)
+		w := 0
+		for y := 78; y < 84; y++ {
+			pixels := 0
+			for x := 0; x < 460; x++ {
+				c := img.RGBAAt(x, y)
+				if c.G > c.R && c.G-c.R > 60 && c.A == 255 {
+					pixels++
+				}
+			}
+			w = max(w, pixels)
+		}
+		return w
+	}
+	full := width()
+	now = start.Add(2500 * time.Millisecond)
+	half := width()
+	now = start.Add(5 * time.Second)
+	if full < 360 || math.Abs(float64(half)-float64(full)/2) > 2 || width() != 0 {
+		t.Fatalf("unexpected progress widths: full=%d half=%d", full, half)
+	}
+	// The fifth one-second tick can land just before the exact deadline.
+	now = start.Add(5*time.Second - 3*time.Millisecond)
+	must(t, a.Engine.Tick())
+	if a.Engine.Alert != nil || a.Engine.State.RemainingSeconds != 25 {
+		t.Fatal("popup expiration changed the break countdown")
+	}
+}
+
 func TestPreRestAlertPostponesBreak(t *testing.T) {
 	a := testApp(t)
 	a.Engine.Alert = &core.Alert{Kind: "pre-rest", Icon: "monitorOff"}
@@ -657,13 +740,21 @@ func TestStatisticsSegmentedKeyboardAndLocale(t *testing.T) {
 	if a.days != 7 {
 		t.Fatal("segmented keyboard did not choose seven days")
 	}
+	tt.Key(0, ui.KeyRight)
+	if a.days != 30 || !tt.HasText("Last 30 days") || !tt.HasText(a.messages().RestActivityEmpty()) {
+		t.Fatal("missing empty 30-day view", tt.Texts())
+	}
 	s := a.Engine.Settings
 	s.Language = "zh-CN"
 	must(t, a.Engine.UpdateSettings(s))
 	tt.SetLocale("zh-CN")
 	tt.Frame()
-	if !tt.HasText("统计") || !tt.HasText("近七天") || a.days != 7 {
+	if !tt.HasText("统计") || !tt.HasText("近 30 天") || a.days != 30 {
 		t.Fatal("locale changed statistics range", tt.Texts())
+	}
+	tt.Key(0, ui.KeyLeft)
+	if !tt.HasText("近七天") || a.days != 7 {
+		t.Fatal("segmented keyboard did not return to seven days")
 	}
 	tt.Key(0, ui.KeyLeft)
 	if a.days != 1 {
@@ -733,6 +824,37 @@ func TestRestBackgroundPresetSwatches(t *testing.T) {
 	click(t, tt, a.messages().RestColorMist())
 	if a.settingsDraft.RestBackgroundColor != "#e7f0ec" {
 		t.Fatalf("mist swatch did not apply: %q", a.settingsDraft.RestBackgroundColor)
+	}
+}
+
+func TestThirtyDayStatisticsIncludeTodayAndPrevious29Days(t *testing.T) {
+	a := testApp(t)
+	now := a.Engine.Now()
+	for _, offset := range []int{0, 29, 30} {
+		date := now.AddDate(0, 0, -offset).Format("2006-01-02")
+		must(t, a.Engine.Store.Write("rest-activity/"+date+".json", core.RestDay{
+			SchemaVersion: 1, Date: date, Sessions: []core.RestSession{{Outcome: "completed", ActiveSeconds: 1900}},
+		}))
+		must(t, a.Engine.Store.Write("reminder-activity/"+date+".json", core.ReminderDay{
+			SchemaVersion: 1, Date: date, Occurrences: []core.Occurrence{{ReminderID: date, ReminderTitle: "Water " + date, Status: "completed"}},
+		}))
+	}
+	e, err := core.Open(a.Engine.Store.Dir, a.Engine.Now, "en")
+	must(t, err)
+	a.Engine, a.page = e, "activity"
+	tt := ui.NewTester(a.view, 680, 900)
+	click(t, tt, "Last 30 days")
+	if !tt.HasText("1:03:20") || !tt.HasText("Water 2026-09-26") || !tt.HasText("Water 2026-10-25") || tt.HasText("Water 2026-09-25") {
+		t.Fatal("wrong range for breaks or reminders", tt.Texts())
+	}
+	var right float32
+	for _, day := range e.Summary(30).Days {
+		tip := day.Date + " · " + core.FormatDuration(int(day.RestSeconds), e.Locale())
+		r, ok := tt.Find(tip)
+		if !ok || r.W <= 0 || r.X < right-0.1 || r.X+r.W > 680 {
+			t.Fatalf("missing or overlapping day %s: %+v", day.Date, r)
+		}
+		right = r.X + r.W
 	}
 }
 
