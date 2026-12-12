@@ -93,12 +93,12 @@ func (e *Engine) DismissVisibleAlert() error {
 	return nil
 }
 func (e *Engine) tickReminders(now time.Time) error {
-	if e.State.Status != "working" {
-		return nil
-	}
 	n := now.Unix()
 	if e.currentID != "" && e.currentDeadline <= n {
 		return e.FinishAlert(e.currentID, "expired")
+	}
+	if e.State.Status != "working" {
+		return nil
 	}
 	for id, remaining := range e.snoozed {
 		remaining--

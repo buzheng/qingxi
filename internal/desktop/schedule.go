@@ -1,6 +1,9 @@
 package desktop
 
 import (
+	"reflect"
+	"slices"
+	"strconv"
 	"time"
 
 	"github.com/egoist/mygo/ui"
@@ -9,8 +12,22 @@ import (
 )
 
 type scheduleEditor struct {
-	weekdays   [7]bool
+	weekdays [7]bool
+	periods  []*periodEditor
+	nextID   int
+}
+
+type periodEditor struct {
+	id         int
 	start, end time.Time
+}
+
+func (d *scheduleEditor) appendPeriod(p core.TimeRange) {
+	d.nextID++
+	d.periods = append(d.periods, &periodEditor{id: d.nextID,
+		start: time.Time{}.Add(time.Duration(p.StartMinute) * time.Minute),
+		end:   time.Time{}.Add(time.Duration(p.EndMinute) * time.Minute),
+	})
 }
 
 func (a *App) scheduleSettings(c *ui.Context) {
@@ -28,10 +45,9 @@ func (a *App) scheduleSettings(c *ui.Context) {
 		return
 	}
 	if a.scheduleDraft == nil {
-		a.scheduleDraft = &scheduleEditor{
-			weekdays: schedule.Weekdays,
-			start:    time.Time{}.Add(time.Duration(schedule.StartMinute) * time.Minute),
-			end:      time.Time{}.Add(time.Duration(schedule.EndMinute) * time.Minute),
+		a.scheduleDraft = &scheduleEditor{weekdays: schedule.Weekdays}
+		for _, p := range schedule.Periods() {
+			a.scheduleDraft.appendPeriod(p)
 		}
 	}
 	draft := a.scheduleDraft
@@ -73,19 +89,52 @@ func (a *App) scheduleSettings(c *ui.Context) {
 	})
 	candidate := draft.schedule()
 	err := candidate.Validate()
-	field(c.Key("schedule-start"), m.ScheduleStart(), func() {
-		ui.Row(c).Children(func() {
-			ui.TimeInput(c.Key("time"), &draft.start).Label(m.ScheduleStart()).OnChange(a.changeSchedule)
-		})
-	})
-	field(c.Key("schedule-end"), m.ScheduleEnd(), func() {
-		ui.Row(c).Gap(10).AlignItems(ui.Center).Children(func() {
-			ui.TimeInput(c.Key("time"), &draft.end).Label(m.ScheduleEnd()).OnChange(a.changeSchedule)
-			if err == nil && candidate.StartMinute > candidate.EndMinute {
-				ui.Box(c).Padding(3, 9).Radius(999).Background(t.Accent.Alpha(.12)).Border(1, t.Accent.Alpha(.25)).Children(func() {
-					ui.Text(c, m.ScheduleEndsNextDay()).FontSize(11.5).FontWeight(500).TextColor(t.Accent).MaxLines(1)
-				})
+	for i, p := range draft.periods {
+		key := "period-" + strconv.Itoa(p.id)
+		startLabel, endLabel := m.ScheduleStart(), m.ScheduleEnd()
+		if len(draft.periods) > 1 {
+			suffix := " " + strconv.Itoa(i+1)
+			startLabel += suffix
+			endLabel += suffix
+		}
+		start := func() {
+			ui.TimeInput(c.Key(key+"-start"), &p.start).Label(startLabel).OnChange(a.changeSchedule)
+		}
+		end := func() {
+			ui.TimeInput(c.Key(key+"-end"), &p.end).Label(endLabel).OnChange(a.changeSchedule)
+			if p.start.After(p.end) {
+				ui.Text(c, m.ScheduleEndsNextDay()).FontSize(11.5).FontWeight(500).TextColor(t.Accent)
 			}
+		}
+		if len(draft.periods) == 1 {
+			field(c.Key("schedule-start"), startLabel, func() { ui.Row(c).Children(start) })
+			field(c.Key("schedule-end"), endLabel, func() { ui.Row(c).Gap(10).Wrap().AlignItems(ui.Center).Children(end) })
+			continue
+		}
+		label := ""
+		if i == 0 {
+			label = m.SchedulePeriods()
+		}
+		field(c.Key(key), label, func() {
+			ui.Row(c).FillWidth().MaxWidth(368).Gap(8).AlignItems(ui.Center).Children(func() {
+				ui.Row(c).Grow(1).MinWidth(0).Gap(8).Wrap().AlignItems(ui.Center).Children(func() {
+					start()
+					ui.Text(c, "–").TextColor(t.TextMuted)
+					end()
+				})
+				iconButton(c, key+"-remove", "close", m.RemovePeriod(i+1), false).Size(28, 28).OnClick(func() {
+					draft.periods = slices.Delete(draft.periods, i, i+1)
+					a.changeSchedule()
+				})
+			})
+		})
+	}
+	field(c.Key("add-period"), "", func() {
+		ui.Row(c).Children(func() {
+			pillButton(c, m.AddPeriod()).Disabled(err != nil).OnClick(func() {
+				draft.appendPeriod(candidate.NextPeriod())
+				a.changeSchedule()
+			})
 		})
 	})
 	if err != nil {
@@ -102,12 +151,12 @@ func (a *App) changeSchedule() {
 		schedule = a.Engine.Settings.ActiveSchedule
 		schedule.Enabled = s.ActiveSchedule.Enabled
 	}
-	if s.ActiveSchedule == schedule {
+	if reflect.DeepEqual(s.ActiveSchedule, schedule) {
 		a.requestSync()
 		return
 	}
 	s.ActiveSchedule = schedule
-	if s == a.Engine.Settings {
+	if reflect.DeepEqual(s, a.Engine.Settings) {
 		a.settingsDraft = s
 		a.settingsDirty = false
 		a.saveStatus = ""
@@ -118,9 +167,14 @@ func (a *App) changeSchedule() {
 }
 
 func (d *scheduleEditor) schedule() core.ActiveSchedule {
-	return core.ActiveSchedule{
-		Enabled: true, Weekdays: d.weekdays,
-		StartMinute: d.start.Hour()*60 + d.start.Minute(),
-		EndMinute:   d.end.Hour()*60 + d.end.Minute(),
+	s := core.ActiveSchedule{Enabled: true, Weekdays: d.weekdays}
+	for i, p := range d.periods {
+		start, end := p.start.Hour()*60+p.start.Minute(), p.end.Hour()*60+p.end.Minute()
+		if i == 0 {
+			s.StartMinute, s.EndMinute = start, end
+		} else {
+			s.AdditionalPeriods = append(s.AdditionalPeriods, core.TimeRange{StartMinute: start, EndMinute: end})
+		}
 	}
+	return s
 }

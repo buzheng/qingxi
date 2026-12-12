@@ -11,6 +11,9 @@ import (
 	"time"
 )
 
+const StatusIdle = "idle"
+const idleThreshold = 2 * time.Minute
+
 // Engine has one owner (the UI thread in the desktop app). No native calls or
 // real clock reads occur here; tests can advance Now without sleeping.
 type Engine struct {
@@ -33,8 +36,10 @@ type Engine struct {
 	activeRestDate                    string
 	locked, suspended, restartPending bool
 	lastCleanup                       string
+	week                              workWeek
 	scheduleWindow                    string
 	scheduleResetPending              bool
+	idleSince                         time.Time
 }
 
 func Open(dir string, now func() time.Time, systemLanguage string) (*Engine, error) {
@@ -48,7 +53,11 @@ func Open(dir string, now func() time.Time, systemLanguage string) (*Engine, err
 		return nil, err
 	}
 	e.State = State{Status: "stopped", RemainingSeconds: int64(e.Settings.WorkMinutes * 60)}
-	e.scheduleWindow = e.Settings.ActiveSchedule.window(e.Now())
+	e.week, err = e.Settings.ActiveSchedule.compile()
+	if err != nil {
+		return nil, err
+	}
+	e.scheduleWindow = e.week.window(e.Now())
 	found, err := e.Store.Read("reminders.json", &e.reminders, func() error {
 		if e.reminders.SchemaVersion != 1 {
 			return locales.WrapError(ErrUnsupportedSchema, "errorUnsupportedReminderSchema", map[string]any{"version": e.reminders.SchemaVersion})
@@ -109,13 +118,18 @@ func (e *Engine) defaults() []Reminder {
 	}
 }
 func (e *Engine) UpdateSettings(s Settings) error {
-	if err := s.Validate(); err != nil {
+	week, err := s.validatedWeek()
+	if err != nil {
 		return err
 	}
 	if err := e.Store.Write("settings.json", s); err != nil {
 		return err
 	}
-	e.Settings = s
+	s.ActiveSchedule.AdditionalPeriods = slices.Clone(s.ActiveSchedule.AdditionalPeriods)
+	e.Settings, e.week = s, week
+	if !s.SmartPauseEnabled && e.State.Status == StatusIdle {
+		e.Resume()
+	}
 	return nil
 }
 func (e *Engine) ListReminders() []Reminder {
@@ -202,7 +216,7 @@ func round(status string, start, seconds int64) State {
 	return State{Status: status, RoundStartAt: ptr(start), RoundEndAt: ptr(start + seconds), RemainingSeconds: seconds}
 }
 func (e *Engine) workOrWait(now time.Time) {
-	if e.Settings.ActiveSchedule.window(now) == "" {
+	if e.week.window(now) == "" {
 		e.State = State{Status: StatusOutsideSchedule}
 		return
 	}
@@ -283,7 +297,7 @@ func (e *Engine) StartRest(source string) error {
 	if e.locked || e.suspended {
 		return locales.Error("errorSystemInactive")
 	}
-	if source == "scheduled" && e.Settings.ActiveSchedule.window(e.Now()) == "" {
+	if source == "scheduled" && e.week.window(e.Now()) == "" {
 		return nil
 	}
 	if err := e.beginRest(source); err != nil {
@@ -348,7 +362,9 @@ func (e *Engine) Pause(seconds int64, tomorrow bool) {
 	if e.State.RoundEndAt != nil {
 		e.State.RemainingSeconds = max(0, *e.State.RoundEndAt-n.Unix())
 	}
-	e.State.PreviousStatus = ptr(e.State.Status)
+	if e.State.Status != StatusIdle {
+		e.State.PreviousStatus = ptr(e.State.Status)
+	}
 	e.State.Status = "paused"
 	e.State.RoundStartAt = nil
 	e.State.RoundEndAt = nil
@@ -376,7 +392,7 @@ func (e *Engine) setPauseUntil(n time.Time, seconds int64, tomorrow bool) {
 	}
 }
 func (e *Engine) Resume() {
-	if e.locked || e.suspended || e.State.Status != "paused" {
+	if e.locked || e.suspended || (e.State.Status != "paused" && e.State.Status != StatusIdle) {
 		return
 	}
 	status := "working"
@@ -388,7 +404,7 @@ func (e *Engine) Resume() {
 		e.workOrWait(now)
 		return
 	}
-	if status == "working" && e.Settings.ActiveSchedule.window(now) == "" {
+	if status == "working" && e.week.window(now) == "" {
 		e.State = State{Status: StatusOutsideSchedule}
 		return
 	}
@@ -412,7 +428,7 @@ func (e *Engine) SetInactive(reason string, on bool) error {
 		if hadRest {
 			persistenceErr = e.updateRest("interrupted")
 		}
-		e.restartPending = e.State.Status == "working" || e.State.Status == "resting"
+		e.restartPending = e.State.Status == "working" || e.State.Status == "resting" || e.State.Status == StatusIdle
 		if e.restartPending {
 			e.State = State{Status: "stopped", RemainingSeconds: int64(e.Settings.WorkMinutes * 60)}
 		} else if hadRest {
@@ -435,24 +451,53 @@ func (e *Engine) SetInactive(reason string, on bool) error {
 	return persistenceErr
 }
 func (e *Engine) Tick() error {
+	_, err := e.TickWithIdle(0)
+	return err
+}
+
+// TickWithIdle reports a natural break completion only after its record was saved.
+func (e *Engine) TickWithIdle(idle time.Duration) (completed bool, err error) {
 	now := e.Now()
 	n := now.Unix()
 	if err := e.syncSchedule(now); err != nil {
-		return err
+		return false, err
 	}
 	if date(now) != e.lastCleanup {
 		if err := e.cleanup(); err != nil {
-			return err
+			return false, err
 		}
 	}
 	if e.restartPending && !e.locked && !e.suspended {
-		return e.StartWork()
+		return false, e.StartWork()
 	}
 	if e.State.Status == StatusOutsideSchedule {
 		if e.scheduleWindow != "" && !e.locked && !e.suspended {
 			e.workOrWait(now)
 		}
-		return nil
+		return false, nil
+	}
+	if e.Settings.SmartPauseEnabled && e.State.Status == "working" && idle >= idleThreshold {
+		e.Pause(0, false)
+		e.State.Status = StatusIdle
+		e.idleSince = now.Add(-idle)
+		if e.Alert != nil && e.Alert.Kind == "pre-rest" {
+			e.Alert = nil
+			e.State.PreRestReminderShown = false
+		}
+	}
+	if e.State.Status == StatusIdle {
+		if err := e.tickReminders(now); err != nil {
+			return false, err
+		}
+		if idle < idleThreshold {
+			// On return the OS idle counter has already restarted.
+			if now.Add(-idle).Sub(e.idleSince) >= time.Duration(e.Settings.RestSeconds)*time.Second {
+				e.workOrWait(now)
+			} else {
+				e.Resume()
+			}
+		}
+		return false, nil
 	}
 	if e.Alert != nil && e.Alert.Kind == "pre-rest" {
 		if e.State.Status == "working" && !e.inCurrentSchedule(now, *e.State.RoundEndAt) {
@@ -464,32 +509,33 @@ func (e *Engine) Tick() error {
 	}
 	if e.State.Status == "paused" && e.State.PauseUntil != nil && *e.State.PauseUntil <= n {
 		e.Resume()
-		return nil
+		return false, nil
 	}
 	if e.State.Status == "resting" {
 		if err := e.updateRest(""); err != nil {
-			return err
+			return false, err
 		}
 	}
 	if e.State.RoundEndAt == nil {
-		return nil
+		return false, nil
 	}
 	e.State.RemainingSeconds = max(0, *e.State.RoundEndAt-n)
 	switch {
 	case e.State.RemainingSeconds == 0 && e.State.Status == "working":
 		if err := e.StartRest("scheduled"); err != nil {
-			return err
+			return false, err
 		}
 	case e.State.RemainingSeconds == 0:
 		if err := e.updateRest("completed"); err != nil {
-			return err
+			return false, err
 		}
+		completed = true
 		e.workOrWait(now)
 	case e.State.Status == "working" && e.State.RemainingSeconds <= 30 && !e.State.PreRestReminderShown && e.inCurrentSchedule(now, *e.State.RoundEndAt):
 		e.State.PreRestReminderShown = true
 		e.Alert = &Alert{Kind: "pre-rest", Icon: "monitorOff", Message: e.PreRestNotice(), Deadline: n + 5}
 	}
-	return e.tickReminders(now)
+	return completed, e.tickReminders(now)
 }
 func (e *Engine) PreRestNotice() string {
 	return e.Messages().PreRestNotice(30, FormatDuration(e.Settings.RestSeconds, e.Locale()))

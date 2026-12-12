@@ -534,6 +534,36 @@ func (msgs Messages) ScheduleEnd() string {
 	return Catalog.Format(msgs.locale, "scheduleEnd", nil)
 }
 
+// SchedulePeriods says "Periods"
+// in the language the app shows.
+func SchedulePeriods() string { return In(i18n.Locale()).SchedulePeriods() }
+
+// SchedulePeriods says "Periods"
+// in the language of msgs.
+func (msgs Messages) SchedulePeriods() string {
+	return Catalog.Format(msgs.locale, "schedulePeriods", nil)
+}
+
+// AddPeriod says "Add time period"
+// in the language the app shows.
+func AddPeriod() string { return In(i18n.Locale()).AddPeriod() }
+
+// AddPeriod says "Add time period"
+// in the language of msgs.
+func (msgs Messages) AddPeriod() string {
+	return Catalog.Format(msgs.locale, "addPeriod", nil)
+}
+
+// RemovePeriod says "Remove time period {number}"
+// in the language the app shows.
+func RemovePeriod(number int) string { return In(i18n.Locale()).RemovePeriod(number) }
+
+// RemovePeriod says "Remove time period {number}"
+// in the language of msgs.
+func (msgs Messages) RemovePeriod(number int) string {
+	return Catalog.Format(msgs.locale, "removePeriod", map[string]any{"number": number})
+}
+
 // ScheduleEndsNextDay says "Ends the next day"
 // in the language the app shows.
 func ScheduleEndsNextDay() string { return In(i18n.Locale()).ScheduleEndsNextDay() }
@@ -622,6 +652,36 @@ func StrictBreaks() string { return In(i18n.Locale()).StrictBreaks() }
 // in the language of msgs.
 func (msgs Messages) StrictBreaks() string {
 	return Catalog.Format(msgs.locale, "strictBreaks", nil)
+}
+
+// SmartPause says "Smart pause"
+// in the language the app shows.
+func SmartPause() string { return In(i18n.Locale()).SmartPause() }
+
+// SmartPause says "Smart pause"
+// in the language of msgs.
+func (msgs Messages) SmartPause() string {
+	return Catalog.Format(msgs.locale, "smartPause", nil)
+}
+
+// SmartPauseHelp says "Pause after 2 minutes of inactivity. Start a new work cycle on return if the idle time covers a full break."
+// in the language the app shows.
+func SmartPauseHelp() string { return In(i18n.Locale()).SmartPauseHelp() }
+
+// SmartPauseHelp says "Pause after 2 minutes of inactivity. Start a new work cycle on return if the idle time covers a full break."
+// in the language of msgs.
+func (msgs Messages) SmartPauseHelp() string {
+	return Catalog.Format(msgs.locale, "smartPauseHelp", nil)
+}
+
+// IdlePaused says "Paused while idle"
+// in the language the app shows.
+func IdlePaused() string { return In(i18n.Locale()).IdlePaused() }
+
+// IdlePaused says "Paused while idle"
+// in the language of msgs.
+func (msgs Messages) IdlePaused() string {
+	return Catalog.Format(msgs.locale, "idlePaused", nil)
 }
 
 // Sound says "Sound"
@@ -1796,6 +1856,16 @@ func ValidationScheduleTime() string { return In(i18n.Locale()).ValidationSchedu
 // in the language of msgs.
 func (msgs Messages) ValidationScheduleTime() string {
 	return Catalog.Format(msgs.locale, "validationScheduleTime", nil)
+}
+
+// ValidationScheduleOverlap says "Time periods must not overlap, including overnight."
+// in the language the app shows.
+func ValidationScheduleOverlap() string { return In(i18n.Locale()).ValidationScheduleOverlap() }
+
+// ValidationScheduleOverlap says "Time periods must not overlap, including overnight."
+// in the language of msgs.
+func (msgs Messages) ValidationScheduleOverlap() string {
+	return Catalog.Format(msgs.locale, "validationScheduleOverlap", nil)
 }
 
 // ValidationScheduleDifferentTimes says "Start and end times must be different"

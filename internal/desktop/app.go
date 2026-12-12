@@ -40,6 +40,7 @@ type App struct {
 	alertComposited    bool
 	quitting           bool
 	tone               *audio.Sound
+	playEndTone        func() *audio.Player
 	syncQueued         bool
 	updates            updateState
 }
@@ -55,7 +56,10 @@ func Start(dir string, icon []byte, show bool) error {
 		return err
 	}
 	mygo.Theme.SetSource(mygo.ThemeSource(e.Settings.Theme))
-	a := &App{Engine: e, page: "home", days: 1, rests: map[int64]*mygo.Window{}, settingsDraft: e.Settings, tone: makeTone()}
+	a := &App{
+		Engine: e, page: "home", days: 1, rests: map[int64]*mygo.Window{}, settingsDraft: e.Settings,
+		tone: makeTone(620), playEndTone: makeTone(523.25, 783.99).Play,
+	}
 	cleanup := native.Install()
 	a.main = mygo.NewWindow(mygo.WindowOptions{
 		Title:          a.title(),
@@ -184,7 +188,11 @@ func Start(dir string, icon []byte, show bool) error {
 							a.errMsg = err
 						}
 					}
-					if err := e.Tick(); err != nil {
+					var idle time.Duration
+					if e.Settings.SmartPauseEnabled {
+						idle = mygo.Power.IdleTime()
+					}
+					if err := a.tick(idle); err != nil {
 						a.errMsg = err
 						log.Print(err)
 					}
@@ -195,6 +203,13 @@ func Start(dir string, icon []byte, show bool) error {
 		}
 	}()
 	return nil
+}
+func (a *App) tick(idle time.Duration) error {
+	completed, err := a.Engine.TickWithIdle(idle)
+	if completed && a.settingsDraft.SoundEnabled {
+		a.playEndTone()
+	}
+	return err
 }
 func (a *App) title() string              { return a.messages().AppName() }
 func (a *App) messages() locales.Messages { return a.Engine.Messages() }
@@ -332,7 +347,7 @@ func (a *App) syncAlert() {
 		native.NonActivating(a.alert, !alert.RequiresConfirmation)
 		a.alert.Invalidate()
 		a.alert.ShowInactive()
-		if a.Engine.Settings.SoundEnabled {
+		if a.settingsDraft.SoundEnabled {
 			a.tone.Play()
 		}
 	}
@@ -435,7 +450,7 @@ func (a *App) refreshStatus() {
 		if state.Status == "resting" {
 			title = m.TrayRestCountdown(title)
 		}
-		if state.Status == "paused" {
+		if state.Status == "paused" || state.Status == core.StatusIdle {
 			title = m.TrayPausedCountdown(title)
 		}
 	}
@@ -451,6 +466,8 @@ func (a *App) status() string {
 		return m.Resting()
 	case "paused":
 		return m.Paused()
+	case core.StatusIdle:
+		return m.IdlePaused()
 	case core.StatusOutsideSchedule:
 		return m.OutsideSchedule()
 	default:
@@ -531,13 +548,14 @@ func (a *App) buildTrayMenu() *mygo.Menu {
 	)
 	return mygo.NewMenu(items)
 }
-func makeTone() *audio.Sound {
+func makeTone(notes ...float64) *audio.Sound {
 	const rate = 44100
-	samples := make([]float32, int(.17*rate))
+	const length = int(.17 * rate)
+	samples := make([]float32, len(notes)*length)
 	for i := range samples {
-		t := float64(i) / rate
+		t := float64(i%length) / rate
 		gain := .12 * math.Exp(-t*32) * min(1, t/.02)
-		samples[i] = float32(gain * math.Sin(2*math.Pi*620*t))
+		samples[i] = float32(gain * math.Sin(2*math.Pi*notes[i/length]*t))
 	}
 	return audio.NewSound(rate, 1, samples)
 }

@@ -6,6 +6,7 @@ import (
 	"math"
 	"os"
 	"path/filepath"
+	"reflect"
 	"runtime"
 	"testing"
 	"time"
@@ -314,7 +315,7 @@ func TestAppearanceChoicesPersist(t *testing.T) {
 		reopened, err := core.Open(a.Engine.Store.Dir, a.Engine.Now, "en")
 		must(t, err)
 		want.Theme = option.value
-		if reopened.Settings != want {
+		if !reflect.DeepEqual(reopened.Settings, want) {
 			t.Fatalf("unexpected settings after reopening: %+v", reopened.Settings)
 		}
 	}

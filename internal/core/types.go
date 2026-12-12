@@ -16,6 +16,7 @@ var ErrUnsupportedSchema = locales.Error("errorUnsupportedSchema")
 type Settings struct {
 	WorkMinutes         int            `json:"workMinutes"`
 	RestSeconds         int            `json:"restSeconds"`
+	SmartPauseEnabled   bool           `json:"smartPauseEnabled"`
 	ActiveSchedule      ActiveSchedule `json:"activeSchedule"`
 	RestBackgroundColor string         `json:"restBackgroundColor"`
 	RestMessages        string         `json:"restMessages"`
@@ -46,28 +47,32 @@ func (s *Settings) SetStrict(on bool) {
 	}
 }
 func (s Settings) Validate() error {
+	_, err := s.validatedWeek()
+	return err
+}
+func (s Settings) validatedWeek() (workWeek, error) {
 	if s.WorkMinutes < 5 || s.WorkMinutes > 180 {
-		return locales.Error("validationWorkInterval")
+		return nil, locales.Error("validationWorkInterval")
 	}
 	if !slices.Contains(restDurations, s.RestSeconds) {
-		return locales.Error("validationRestDuration")
+		return nil, locales.Error("validationRestDuration")
 	}
 	if s.RestPolicy != "skippable" && s.RestPolicy != "forced" {
-		return locales.Error("validationRestPolicy")
+		return nil, locales.Error("validationRestPolicy")
 	}
 	if len(s.RestBackgroundColor) != 7 || s.RestBackgroundColor[0] != '#' {
-		return locales.Error("validationRestBackgroundColor")
+		return nil, locales.Error("validationRestBackgroundColor")
 	}
 	if _, err := hex.DecodeString(s.RestBackgroundColor[1:]); err != nil {
-		return locales.Error("validationRestBackgroundColor")
+		return nil, locales.Error("validationRestBackgroundColor")
 	}
 	if s.Language != "system" && !locales.Supports(s.Language) {
-		return locales.Error("validationLanguage")
+		return nil, locales.Error("validationLanguage")
 	}
 	if !slices.Contains(Themes, s.Theme) {
-		return locales.Error("validationTheme")
+		return nil, locales.Error("validationTheme")
 	}
-	return s.ActiveSchedule.Validate()
+	return s.ActiveSchedule.compile()
 }
 
 var restDurations = func() []int {

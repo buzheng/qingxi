@@ -4,6 +4,7 @@ import (
 	"math"
 
 	"github.com/egoist/mygo/ui"
+	"qingxi-mygo/internal/core"
 )
 
 // appTheme derives QingXi's forest-green visual palette from the system theme
@@ -65,7 +66,7 @@ func statusColor(t *ui.Theme, status string) ui.Color {
 			return ui.Hex("#52b8c7")
 		}
 		return ui.Hex("#257e8c")
-	case "paused":
+	case "paused", core.StatusIdle:
 		return t.Warning
 	default:
 		return t.TextMuted

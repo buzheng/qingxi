@@ -242,16 +242,17 @@ func (a *App) settingsView(c *ui.Context) {
 	})
 	settingsSection(c, "break-behavior-settings", m.BreakBehavior(), func() {
 		setColor := func(hex string) { s.RestBackgroundColor = hex; save() }
-		forced := s.RestPolicy == "forced"
-		field(c.Key("strict"), m.StrictBreaks(), func() {
-			controlRow(c).Children(func() {
-				ui.Switch(c.Key("strict-switch"), &forced).Description(m.StrictBreakHelp()).OnChange(func() {
-					s.SetStrict(forced)
-					save()
+		withHelp := func(key, label, help string, value *bool, change func()) {
+			field(c.Key(key), label, func() {
+				controlRow(c).Children(func() {
+					ui.Switch(c.Key(key+"-switch"), value).Description(help).OnChange(change)
+					ui.Text(c, help).FontSize(12.5).TextColor(t.TextMuted).Grow(1).MinWidth(0)
 				})
-				ui.Text(c, m.StrictBreakHelp()).FontSize(12.5).TextColor(t.TextMuted).Grow(1).MinWidth(0)
 			})
-		})
+		}
+		forced := s.RestPolicy == "forced"
+		withHelp("strict", m.StrictBreaks(), m.StrictBreakHelp(), &forced, func() { s.SetStrict(forced); save() })
+		withHelp("smart-pause", m.SmartPause(), m.SmartPauseHelp(), &s.SmartPauseEnabled, save)
 		toggle(c, "sound", m.Sound(), &s.SoundEnabled, save)
 		field(c.Key("rest-background-field"), m.RestBackgroundColor(), func() {
 			color := ui.Hex(s.RestBackgroundColor)

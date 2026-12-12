@@ -1,6 +1,7 @@
 package desktop
 
 import (
+	"reflect"
 	"testing"
 	"time"
 
@@ -84,7 +85,7 @@ func TestActiveScheduleEditor(t *testing.T) {
 	e, err := core.Open(a.Engine.Store.Dir, a.Engine.Now, "en")
 	must(t, err)
 	want := core.ActiveSchedule{Enabled: true, Weekdays: [7]bool{5: true}, StartMinute: 22*60 + 30, EndMinute: 6*60 + 15}
-	if e.Settings.ActiveSchedule != want {
+	if !reflect.DeepEqual(e.Settings.ActiveSchedule, want) {
 		t.Fatal(e.Settings.ActiveSchedule)
 	}
 }
@@ -114,5 +115,77 @@ func TestOutsideActiveHoursHomeAndTray(t *testing.T) {
 				t.Fatal(a.Engine.State)
 			}
 		})
+	}
+}
+
+func TestMultiplePeriodsEditor(t *testing.T) {
+	for _, lang := range []string{"en", "zh-CN"} {
+		t.Run(lang, func(t *testing.T) {
+			a := testApp(t)
+			a.page = "settings"
+			s := a.settingsDraft
+			s.Language = lang
+			s.ActiveSchedule.Enabled = true
+			s.ActiveSchedule.EndMinute = 12 * 60
+			a.changeSettings(s)
+			must(t, a.flushSettings())
+			m := a.messages()
+			tt := ui.NewTester(a.view, 680, 520)
+			tt.SetLocale(lang)
+			click(t, tt, m.AddPeriod())
+			must(t, a.flushSettings())
+			want := core.TimeRange{StartMinute: 13 * 60, EndMinute: 15 * 60}
+			if !reflect.DeepEqual(a.Engine.Settings.ActiveSchedule.AdditionalPeriods, []core.TimeRange{want}) {
+				t.Fatal(a.Engine.Settings)
+			}
+			if lang == "en" {
+				tt.SetRegion(i18n.Region{Locale: "en-GB", HourCycle: 24})
+				input, ok := tt.AccessByRole(ui.RoleStepper, m.ScheduleStart()+" 2 hours")
+				if !ok {
+					t.Fatal(tt.Texts())
+				}
+				tt.ClickAt(input.Bounds.X+5, input.Bounds.Y+5)
+				tt.Key(0, ui.KeyDown)
+				tt.Key(0, ui.KeyDown)
+				if !tt.HasText(m.ValidationScheduleOverlap()) || a.settingsDirty {
+					t.Fatal("overlap reached save", tt.Texts())
+				}
+				tt.Key(0, ui.KeyUp)
+				if tt.HasText(m.ValidationScheduleOverlap()) || !a.settingsDirty {
+					t.Fatal("adjacent periods not accepted")
+				}
+				must(t, a.flushSettings())
+				want.StartMinute = 12 * 60
+			}
+			click(t, tt, m.RemovePeriod(1))
+			must(t, a.flushSettings())
+			reopened, err := core.Open(a.Engine.Store.Dir, a.Engine.Now, "en")
+			must(t, err)
+			if !reflect.DeepEqual(reopened.Settings.ActiveSchedule.Periods(), []core.TimeRange{want}) || tt.HasText(m.RemovePeriod(1)) {
+				t.Fatal(reopened.Settings.ActiveSchedule)
+			}
+		})
+	}
+}
+
+func TestSmartPauseSwitchAndStatus(t *testing.T) {
+	a := testApp(t)
+	tt := ui.NewTester(a.settingsView, 600, 1300)
+	click(t, tt, a.messages().SmartPause())
+	must(t, a.flushSettings())
+	reopened, err := core.Open(a.Engine.Store.Dir, a.Engine.Now, "en")
+	must(t, err)
+	if !reopened.Settings.SmartPauseEnabled {
+		t.Fatal("smart pause not persisted")
+	}
+	must(t, a.tick(2*time.Minute))
+	status := a.messages().IdlePaused()
+	if !ui.NewTester(a.homeView, 480, 520).HasText(status) || a.buildTrayMenu().Items()[0].Label != status {
+		t.Fatal(a.Engine.State)
+	}
+	click(t, tt, a.messages().SmartPause())
+	must(t, a.flushSettings())
+	if a.Engine.State.Status != "working" {
+		t.Fatal(a.Engine.State)
 	}
 }

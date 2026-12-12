@@ -5,6 +5,7 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
+	"reflect"
 	"testing"
 	"time"
 )
@@ -363,7 +364,7 @@ func TestStorageBackupAndFailure(t *testing.T) {
 	must(t, os.WriteFile(e.Store.Dir, []byte("x"), 0600))
 	s2 := old
 	s2.WorkMinutes = 60
-	if e.UpdateSettings(s2) == nil || e.Settings != old {
+	if e.UpdateSettings(s2) == nil || !reflect.DeepEqual(e.Settings, old) {
 		t.Fatal("failed write changed state")
 	}
 }

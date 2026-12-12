@@ -3,6 +3,8 @@ package core
 import (
 	"os"
 	"path/filepath"
+	"reflect"
+	"strconv"
 	"testing"
 	"time"
 )
@@ -29,8 +31,14 @@ func TestActiveScheduleBoundaries(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			s := ActiveSchedule{Enabled: true, Weekdays: [7]bool{4: true}, StartMinute: tc.start * 60, EndMinute: tc.end * 60}
 			now := time.Date(2026, 12, tc.day, tc.h, tc.m, tc.s, 0, zone)
-			if got := s.window(now); got != tc.want {
-				t.Fatalf("window = %q, want %q", got, tc.want)
+			week, err := s.compile()
+			must(t, err)
+			want := tc.want
+			if want != "" {
+				want += ":" + strconv.Itoa(s.StartMinute)
+			}
+			if got := week.window(now); got != want {
+				t.Fatalf("window = %q, want %q", got, want)
 			}
 		})
 	}
@@ -43,7 +51,7 @@ func TestActiveScheduleSettingsAndPreRest(t *testing.T) {
 	reopened, err := Open(e.Store.Dir, e.Now, "en")
 	must(t, err)
 	s := reopened.Settings
-	if s.ActiveSchedule != DefaultSettings().ActiveSchedule || s.WorkMinutes != 5 {
+	if !reflect.DeepEqual(s.ActiveSchedule, DefaultSettings().ActiveSchedule) || s.WorkMinutes != 5 {
 		t.Fatal(s)
 	}
 	e = reopened
@@ -51,7 +59,7 @@ func TestActiveScheduleSettingsAndPreRest(t *testing.T) {
 	must(t, e.UpdateSettings(s))
 	reopened, err = Open(e.Store.Dir, e.Now, "en")
 	must(t, err)
-	if reopened.Settings != s {
+	if !reflect.DeepEqual(reopened.Settings, s) {
 		t.Fatal(reopened.Settings)
 	}
 	e = reopened
@@ -71,7 +79,7 @@ func TestActiveScheduleSettingsAndPreRest(t *testing.T) {
 	must(t, e.UpdateSettings(s))
 	invalid := s
 	invalid.ActiveSchedule.StartMinute = s.ActiveSchedule.EndMinute
-	if err := e.UpdateSettings(invalid); err == nil || e.Settings != s {
+	if err := e.UpdateSettings(invalid); err == nil || !reflect.DeepEqual(e.Settings, s) {
 		t.Fatal("invalid settings replaced the active schedule")
 	}
 	step(t, e, n, 1)
@@ -251,5 +259,96 @@ func TestScheduleWakeRetriesExpirationAfterStorageFailure(t *testing.T) {
 	must(t, e.Tick())
 	if occurrence, _ := e.Occurrence(id); occurrence.Status != "expired" || e.State.Status != "working" || e.State.RemainingSeconds != 3000 {
 		t.Fatal(occurrence, e.State)
+	}
+}
+
+func TestSameDayPeriodsAndGap(t *testing.T) {
+	e, n := testEngine(t)
+	*n = time.Date(2026, 12, 4, 11, 57, 0, 0, n.Location())
+	s := e.Settings
+	s.SmartPauseEnabled = true
+	s.ActiveSchedule.Enabled = true
+	s.ActiveSchedule.EndMinute = 12 * 60
+	s.ActiveSchedule.AdditionalPeriods = []TimeRange{{13*60 + 30, 18 * 60}}
+	must(t, e.UpdateSettings(s))
+	must(t, e.StartWork())
+	r, err := e.SaveReminder(Reminder{Title: "walk", Enabled: true, IntervalMinutes: 1})
+	must(t, err)
+	step(t, e, n, 60)
+	id := e.Alert.OccurrenceID
+	e.State.RoundEndAt = ptr(n.Unix() + 60)
+	if e.CanPostponeRest() || e.inCurrentSchedule(*n, n.Add(2*time.Hour).Unix()) {
+		t.Fatal("allowed crossing lunch")
+	}
+	_, err = e.TickWithIdle(2 * time.Minute)
+	must(t, err)
+	*n = n.Add(2 * time.Minute)
+	must(t, e.Tick())
+	if o, _ := e.Occurrence(id); o.Status != "expired" || e.State.Status != StatusOutsideSchedule || e.Alert != nil {
+		t.Fatal(o, e.State)
+	}
+	*n = n.Add(90 * time.Minute)
+	must(t, e.Tick())
+	if e.State.Status != "working" || e.State.RemainingSeconds != 3000 || e.elapsed[r.ID] != 0 {
+		t.Fatal(e.State)
+	}
+	// Crossing the gap in one tick must also start a fresh cycle.
+	*n = n.AddDate(0, 0, 3).Add(-2 * time.Hour)
+	must(t, e.StartWork())
+	*n = n.Add(2 * time.Hour)
+	must(t, e.Tick())
+	if e.State.RemainingSeconds != 3000 || e.HasRest() {
+		t.Fatal(e.State)
+	}
+}
+
+func TestPeriodOverlapAndContinuity(t *testing.T) {
+	s := ActiveSchedule{Enabled: true, Weekdays: [7]bool{0: true, 6: true}, StartMinute: 22 * 60, EndMinute: 6 * 60}
+	sunday := time.Date(2026, 12, 6, 23, 0, 0, 0, time.Local)
+	week, err := s.compile()
+	must(t, err)
+	if week.window(sunday) == "" || week.window(sunday) != week.window(sunday.Add(4*time.Hour)) {
+		t.Fatal("lost Sunday overnight period")
+	}
+	for _, bad := range []TimeRange{{5 * 60, 8 * 60}, {23 * 60, 1 * 60}, {8 * 60, 8 * 60}, {-1, 10}, {12, 1440}} {
+		s.AdditionalPeriods = []TimeRange{bad}
+		if s.Validate() == nil {
+			t.Fatalf("accepted %+v", bad)
+		}
+	}
+	s.AdditionalPeriods = []TimeRange{{9 * 60, 12 * 60}, {6 * 60, 9 * 60}}
+	week, err = s.compile()
+	must(t, err)
+	if week.window(sunday) != week.window(sunday.Add(12*time.Hour)) || week.window(sunday.Add(13*time.Hour)) != "" {
+		t.Fatal("adjacent periods should be continuous")
+	}
+	s.Weekdays[0] = false
+	s.AdditionalPeriods = []TimeRange{{5 * 60, 8 * 60}}
+	week, err = s.compile()
+	must(t, err)
+	if week.window(sunday.Add(8*time.Hour)) != "" {
+		t.Fatal("unselected Monday used Sunday's daytime period")
+	}
+}
+
+func TestLegacyAndAdditionalPeriods(t *testing.T) {
+	dir := t.TempDir()
+	must(t, os.WriteFile(filepath.Join(dir, "settings.json"), []byte(`{"activeSchedule":{"enabled":true,"startMinute":540,"endMinute":720,"weekdays":[true,true,true,true,true,false,false]}}`), 0600))
+	e, err := Open(dir, time.Now, "en")
+	must(t, err)
+	s := e.Settings
+	if s.SmartPauseEnabled || s.ActiveSchedule.NextPeriod() != (TimeRange{780, 900}) {
+		t.Fatal(s)
+	}
+	s.ActiveSchedule.AdditionalPeriods = []TimeRange{{780, 1080}}
+	must(t, e.UpdateSettings(s))
+	s.ActiveSchedule.AdditionalPeriods[0].StartMinute = 600
+	if e.UpdateSettings(s) == nil || e.Settings.ActiveSchedule.AdditionalPeriods[0].StartMinute != 780 {
+		t.Fatal("edited invalid range changed saved state")
+	}
+	again, err := Open(dir, time.Now, "en")
+	must(t, err)
+	if !reflect.DeepEqual(again.Settings, e.Settings) {
+		t.Fatal(again.Settings)
 	}
 }
