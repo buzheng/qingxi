@@ -24,20 +24,20 @@ func (a *App) view(c *ui.Context) {
 			a.contentTopBar(c)
 			ui.Box(c).FillWidth().Grow(1).MinHeight(0).Children(func() {
 				top := pageTopPadding(c)
-				var scroll *ui.ScrollState
-				if a.page == "settings" {
+				if a.page == "settings" || a.page == "breaks" {
 					pageContainer(c, top, 14, func() { a.settingsHeader(c) })
 					top = 4
-					scroll = &a.settingsScroll[a.settingsTab]
 				}
-				ui.Scroll(c.Key(a.page)).FillWidth().Grow(1).MinHeight(0).TrackScroll(scroll).Children(func() {
+				ui.Scroll(c.Key(a.page)).FillWidth().Grow(1).MinHeight(0).Children(func() {
 					pageContainer(c, top, 28, func() {
 						if msg := a.errorText(); msg != "" && a.page != "editor" {
 							a.errorBanner(c, msg)
 						}
 						switch a.page {
 						case "settings":
-							a.settingsView(c)
+							a.generalSettings(c)
+						case "breaks":
+							a.breakSettings(c)
 						case "updates":
 							a.updatesView(c)
 						case "reminders":
@@ -209,13 +209,15 @@ func (a *App) homeView(c *ui.Context) {
 	}
 }
 
-const generalTab = 1
-
 func (a *App) settingsHeader(c *ui.Context) {
 	m := a.messages()
 	t := c.Theme()
 	ui.Row(c).FillWidth().Height(34).Gap(8).AlignItems(ui.Center).Children(func() {
-		heading(c, m.Settings()).Shrink(0)
+		title := m.Settings()
+		if a.page == "breaks" {
+			title = m.Breaks()
+		}
+		heading(c, title).Shrink(0)
 		if a.saveStatus != "" {
 			bg, ink, border := t.Surface, t.TextMuted, t.Border.Alpha(.7)
 			switch a.saveStatus {
@@ -228,17 +230,10 @@ func (a *App) settingsHeader(c *ui.Context) {
 				ui.Text(c, a.saveStatusText()).FontSize(11.5).FontWeight(500).TextColor(ink).MaxLines(1)
 			})
 		}
-		ui.Spacer(c)
-		ui.Segmented(c.Key("settings-tab"), &a.settingsTab, m.Breaks(), m.General()).
-			FillEqually().Width(168).Shrink(0).Label(m.SettingsCategory())
 	})
 }
 
-func (a *App) settingsView(c *ui.Context) {
-	if a.settingsTab == generalTab {
-		a.generalSettings(c)
-		return
-	}
+func (a *App) breakSettings(c *ui.Context) {
 	m, t := a.messages(), c.Theme()
 	s := a.settingsDraft
 	save := func() { a.changeSettings(s) }

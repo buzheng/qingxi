@@ -73,8 +73,9 @@ func (a *App) sidebar(c *ui.Context) {
 			ui.Sidebar(c.Key("navigation"), &selected, func() {
 				for _, v := range []struct{ id, label, icon string }{
 					{"home", m.Home(), "navHome"},
-					{"activity", m.Statistics(), "navActivity"},
+					{"breaks", m.Breaks(), "moon"},
 					{"reminders", m.Reminders(), "bell"},
+					{"activity", m.Statistics(), "navActivity"},
 					{"settings", m.Settings(), "navSettings"},
 				} {
 					item := func() ui.Element {

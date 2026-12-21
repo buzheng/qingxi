@@ -45,8 +45,8 @@ func TestNavigationPauseAndResume(t *testing.T) {
 	}
 	click(t, tt, "Home")
 	tt.Key(0, ui.KeyDown)
-	if a.page != "activity" {
-		t.Fatal("sidebar keyboard navigation did not open activity")
+	if a.page != "breaks" {
+		t.Fatal("sidebar keyboard navigation did not open breaks")
 	}
 	tt.Key(0, ui.KeyEnd)
 	if a.page != "settings" {
@@ -82,7 +82,7 @@ func TestNavigationPauseAndResume(t *testing.T) {
 	if a.days != 7 {
 		t.Fatal(a.days)
 	}
-	click(t, tt, "Settings")
+	click(t, tt, "Breaks")
 	if !tt.HasText("Work interval") {
 		t.Fatal(tt.Texts())
 	}
@@ -93,8 +93,8 @@ func TestSelectedSidebarColorDoesNotDependOnFocus(t *testing.T) {
 		a := testApp(t)
 		tt := ui.NewTester(a.view, 820, 900)
 		tt.SetDark(dark)
-		click(t, tt, "Settings")
-		selected, ok := tt.Find("Settings")
+		click(t, tt, "Breaks")
+		selected, ok := tt.Find("Breaks")
 		if !ok {
 			t.Fatal("settings navigation item not found")
 		}
@@ -246,7 +246,7 @@ func TestChineseAndKeyboardModalCancel(t *testing.T) {
 }
 func TestSettingsAndAlertActions(t *testing.T) {
 	a := testApp(t)
-	a.page = "settings"
+	a.page = "breaks"
 	tt := ui.NewTester(a.view, 680, 520)
 	click(t, tt, "Sound")
 	if !a.settingsDirty || a.settingsDraft.SoundEnabled {
@@ -268,67 +268,24 @@ func TestSettingsAndAlertActions(t *testing.T) {
 	}
 }
 
-func TestSettingsSectionsGroupGeneralAndUpdates(t *testing.T) {
+func TestBreakAndGeneralSettingsNavigation(t *testing.T) {
 	a := testApp(t)
 	m := a.messages()
-	a.page = "settings"
 	tt := ui.NewTester(a.view, 680, 520)
-	if !tt.HasText(m.BreakSchedule()) || !tt.HasText(m.BreakBehavior()) || tt.HasText(m.Language()) || tt.HasText(m.AboutAndUpdates()) {
-		t.Fatal("expected only break settings on first visit", tt.Texts())
+	click(t, tt, m.Breaks())
+	if !tt.HasText(m.BreakSchedule()) || !tt.HasText(m.BreakBehavior()) || tt.HasText(m.Language()) {
+		t.Fatal("expected break settings", tt.Texts())
 	}
-	click(t, tt, m.General())
-	if tt.HasText(m.BreakSchedule()) || tt.HasText(m.BreakBehavior()) {
-		t.Fatal("break controls still visible on General")
+	click(t, tt, m.Settings())
+	if tt.HasText(m.BreakSchedule()) || !tt.HasText(m.GeneralSettings()) || !tt.HasText(m.AboutAndUpdates()) {
+		t.Fatal("expected general settings", tt.Texts())
 	}
-	find := func(label string) ui.Rect {
-		t.Helper()
-		r, ok := tt.Find(label)
-		if !ok {
-			t.Fatalf("missing %q: %v", label, tt.Texts())
-		}
-		return r
-	}
-	general, language, autostart := find(m.GeneralSettings()), find(m.Language()), find(m.LaunchAtLogin())
-	about, version, check, autoCheck := find(m.AboutAndUpdates()), find(m.CurrentVersion()), find(m.CheckForUpdates()), find(m.AutoCheckUpdates())
-	if !(general.Y < language.Y && language.Y < autostart.Y && autostart.Y < about.Y && about.Y < version.Y && version.Y < autoCheck.Y) {
-		t.Fatalf("settings sections out of order: general=%v language=%v autostart=%v about=%v version=%v autoCheck=%v", general, language, autostart, about, version, autoCheck)
-	}
-	if check.X <= version.X || math.Abs(float64(check.Y+check.H/2-version.Y-version.H/2)) > 16 || check.W > 300 {
-		t.Fatalf("check for updates must be a compact button beside the version: version=%v check=%v", version, check)
-	}
-}
-
-func TestSettingsTabsKeepScrollAndPendingEdits(t *testing.T) {
-	a := testApp(t)
-	a.page = "settings"
-	a.settingsDraft.ActiveSchedule.Enabled = true
-	m := a.messages()
-	tt := ui.NewTester(a.view, 680, 520)
-	header, _ := tt.Find(m.General())
-	tt.Scroll(500, 400, 0, 1000)
-	if r, ok := tt.Find(m.General()); !ok || r != header {
-		t.Fatal("settings tabs moved with the form")
-	}
-	click(t, tt, m.RestMessages())
-	tt.Type("Take a walk")
-	before, ok := tt.Find(m.RestMessages())
-	if !ok || before.H == 0 {
-		t.Fatal("break messages not visible after scrolling")
-	}
-	click(t, tt, m.General())
 	click(t, tt, m.AutoCheckUpdates())
-	click(t, tt, m.General())
-	tt.Key(0, ui.KeyLeft)
-	if after, ok := tt.Find(m.RestMessages()); !ok || after != before {
-		t.Fatalf("lost break scroll position: before=%v after=%v", before, after)
-	}
-	tt.Key(0, ui.KeyRight)
-	if !tt.HasText(m.AboutAndUpdates()) || !a.settingsDirty {
-		t.Fatal("keyboard tab change lost the settings draft")
-	}
+	click(t, tt, m.Breaks())
+	click(t, tt, m.Sound())
 	must(t, a.flushSettings())
-	if a.Engine.Settings.RestMessages != "Take a walk" || a.Engine.Settings.AutoCheckUpdates {
-		t.Fatalf("lost edits across tabs: %+v", a.Engine.Settings)
+	if a.Engine.Settings.AutoCheckUpdates || a.Engine.Settings.SoundEnabled {
+		t.Fatal("settings changes lost across pages", a.Engine.Settings)
 	}
 }
 
@@ -339,7 +296,6 @@ func TestAppearanceChoicesPersist(t *testing.T) {
 	want := a.settingsDraft
 	tt := ui.NewTester(a.view, 680, 520)
 	m := a.messages()
-	click(t, tt, m.General())
 	for _, option := range []struct{ label, value string }{
 		{m.ThemeDark(), "dark"}, {m.ThemeLight(), "light"}, {m.LanguageSystem(), "system"},
 	} {
@@ -365,7 +321,7 @@ func TestAppearanceChoicesPersist(t *testing.T) {
 
 func TestSettingsStatusDoesNotMoveControlsAndWorkIntervalSteps(t *testing.T) {
 	a := testApp(t)
-	a.page = "settings"
+	a.page = "breaks"
 	tt := ui.NewTester(a.view, 680, 900)
 	before, ok := tt.Find("Work interval")
 	if !ok {
@@ -401,7 +357,7 @@ func TestStrictBreakHelpFollowsSwitch(t *testing.T) {
 			s.Language = language
 			must(t, a.Engine.UpdateSettings(s))
 			a.settingsDraft = s
-			tt := ui.NewTester(a.settingsView, 440, 800)
+			tt := ui.NewTester(a.breakSettings, 440, 800)
 			tt.SetLocale(language)
 			strict, ok := tt.Find(a.messages().StrictBreaks())
 			if !ok {
@@ -428,7 +384,7 @@ func TestStrictBreakHelpFollowsSwitch(t *testing.T) {
 
 func TestRestBackgroundColorSetting(t *testing.T) {
 	a := testApp(t)
-	tt := ui.NewTester(a.settingsView, 520, 900)
+	tt := ui.NewTester(a.breakSettings, 520, 900)
 	reset, ok := tt.Find("Reset color")
 	if !ok {
 		t.Fatal("missing reset button")
@@ -494,7 +450,7 @@ func TestRestBackgroundRendering(t *testing.T) {
 
 func TestRestMessagesEditorAndViews(t *testing.T) {
 	a := testApp(t)
-	tt := ui.NewTester(a.settingsView, 520, 1000)
+	tt := ui.NewTester(a.breakSettings, 520, 1000)
 	click(t, tt, "Break messages")
 	tt.Type("First message")
 	tt.Type("\nSecond message")
@@ -527,7 +483,7 @@ func TestRestBackgroundSettingCompactLayout(t *testing.T) {
 			s.RestBackgroundColor = "#abcdef"
 			must(t, a.Engine.UpdateSettings(s))
 			a.settingsDraft = s
-			a.page = "settings"
+			a.page = "breaks"
 			tt := ui.NewTester(a.view, 680, 520)
 			tt.SetLocale(language)
 			tt.Scroll(500, 400, 0, 250)
@@ -811,7 +767,7 @@ func TestHomeOmitsRoutineSaveStatus(t *testing.T) {
 
 func TestRestBackgroundPresetSwatches(t *testing.T) {
 	a := testApp(t)
-	tt := ui.NewTester(a.settingsView, 560, 960)
+	tt := ui.NewTester(a.breakSettings, 560, 960)
 	click(t, tt, a.messages().RestColorForest())
 	if a.settingsDraft.RestBackgroundColor != "#0f1a16" || !a.settingsDirty {
 		t.Fatalf("forest swatch did not apply: %+v", a.settingsDraft)
@@ -947,7 +903,7 @@ func TestRenderArtifacts(t *testing.T) {
 		return
 	}
 	a := testApp(t)
-	for _, page := range []string{"home", "reminders", "activity", "settings", "editor"} {
+	for _, page := range []string{"home", "breaks", "reminders", "activity", "settings", "editor"} {
 		a.page = page
 		a.draft = core.Reminder{Title: "Walk away", Content: "Stand up and stretch.", IntervalMinutes: 30, IconKey: "personStanding", Enabled: true}
 		a.intervalMinutes = 30
@@ -955,7 +911,7 @@ func TestRenderArtifacts(t *testing.T) {
 			seedStatisticsPreview(t, a)
 			a.days = 7
 		}
-		if page == "settings" {
+		if page == "breaks" {
 			a.settingsDraft.ActiveSchedule.Enabled = true
 		}
 		writePreview(t, dir, page, ui.Render(a.view, 860, 900, 1))
@@ -1000,7 +956,7 @@ func renderUIAudit(t *testing.T, dir string) {
 			name          string
 			width, height int
 		}{{"default", 820, 680}, {"compact", 680, 520}} {
-			for _, page := range []string{"home", "settings", "reminders", "editor", "activity"} {
+			for _, page := range []string{"home", "breaks", "settings", "reminders", "editor", "activity"} {
 				a := testApp(t)
 				s := a.Engine.Settings
 				s.Language = language

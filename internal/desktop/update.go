@@ -186,7 +186,6 @@ func (a *App) installUpdate() {
 }
 
 func (a *App) showGeneralSettings() {
-	a.settingsTab = generalTab
 	a.show("settings")
 }
 

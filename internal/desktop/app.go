@@ -34,8 +34,6 @@ type App struct {
 	saveStatus         string
 	settingsDue        time.Time
 	settingsDraft      core.Settings
-	settingsTab        int
-	settingsScroll     [2]ui.ScrollState
 	scheduleDraft      *scheduleEditor
 	settingsDirty      bool
 	visibleAlert       string

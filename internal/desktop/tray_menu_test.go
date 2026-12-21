@@ -21,7 +21,6 @@ func TestTrayCountdownVisibilityAndSettingPreservation(t *testing.T) {
 			a.page = "settings"
 			tt := ui.NewTester(a.view, 860, 1000)
 			tt.SetLocale(language)
-			click(t, tt, a.messages().General())
 			visible := tt.HasText(a.messages().MenuBarCountdown())
 			if visible != (runtime.GOOS != "windows") {
 				t.Fatalf("settings visibility on %s: %v", runtime.GOOS, visible)

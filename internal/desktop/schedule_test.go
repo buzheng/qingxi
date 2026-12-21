@@ -13,7 +13,7 @@ import (
 func TestActiveScheduleEditor(t *testing.T) {
 	a := testApp(t)
 	m := a.messages()
-	tt := ui.NewTester(a.settingsView, 480, 1000)
+	tt := ui.NewTester(a.breakSettings, 480, 1000)
 	tt.SetRegion(i18n.Region{Locale: "en-GB", HourCycle: 24})
 	if tt.HasText(m.ScheduleStart()) {
 		t.Fatal("schedule fields are visible while disabled")
@@ -122,7 +122,7 @@ func TestMultiplePeriodsEditor(t *testing.T) {
 	for _, lang := range []string{"en", "zh-CN"} {
 		t.Run(lang, func(t *testing.T) {
 			a := testApp(t)
-			a.page = "settings"
+			a.page = "breaks"
 			s := a.settingsDraft
 			s.Language = lang
 			s.ActiveSchedule.Enabled = true
@@ -170,7 +170,7 @@ func TestMultiplePeriodsEditor(t *testing.T) {
 
 func TestSmartPauseSwitchAndStatus(t *testing.T) {
 	a := testApp(t)
-	tt := ui.NewTester(a.settingsView, 600, 1300)
+	tt := ui.NewTester(a.breakSettings, 600, 1300)
 	click(t, tt, a.messages().SmartPause())
 	must(t, a.flushSettings())
 	reopened, err := core.Open(a.Engine.Store.Dir, a.Engine.Now, "en")
