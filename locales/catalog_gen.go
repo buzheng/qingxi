@@ -804,6 +804,26 @@ func (msgs Messages) Appearance() string {
 	return Catalog.Format(msgs.locale, "appearance", nil)
 }
 
+// TransparencyEffects says "Transparency effects"
+// in the language the app shows.
+func TransparencyEffects() string { return In(i18n.Locale()).TransparencyEffects() }
+
+// TransparencyEffects says "Transparency effects"
+// in the language of msgs.
+func (msgs Messages) TransparencyEffects() string {
+	return Catalog.Format(msgs.locale, "transparencyEffects", nil)
+}
+
+// TransparencyDisabled says "Disabled by the system"
+// in the language the app shows.
+func TransparencyDisabled() string { return In(i18n.Locale()).TransparencyDisabled() }
+
+// TransparencyDisabled says "Disabled by the system"
+// in the language of msgs.
+func (msgs Messages) TransparencyDisabled() string {
+	return Catalog.Format(msgs.locale, "transparencyDisabled", nil)
+}
+
 // ThemeLight says "Light"
 // in the language the app shows.
 func ThemeLight() string { return In(i18n.Locale()).ThemeLight() }

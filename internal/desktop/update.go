@@ -209,7 +209,7 @@ func (a *App) updatesView(c *ui.Context) {
 		iconButton(c, "back-settings", "back", m.Settings(), false).Size(32, 32).OnClick(a.showGeneralSettings)
 		heading(c, m.SoftwareUpdate())
 	})
-	surfaceCard(c, "update-card", func() {
+	a.surfaceCard(c, "update-card", func() {
 		ui.Form(c, func() {
 			field(c, m.CurrentVersion(), func() {
 				ui.Text(c, mygo.App.Version()).FontFeatures("tnum").FontWeight(500)

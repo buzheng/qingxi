@@ -289,6 +289,35 @@ func TestBreakAndGeneralSettingsNavigation(t *testing.T) {
 	}
 }
 
+func TestTransparencySetting(t *testing.T) {
+	a := testApp(t)
+	a.page = "settings"
+	m := a.messages()
+	tt := ui.NewTester(a.view, 860, 680)
+	tt.SetVibrancy(true)
+	click(t, tt, m.TransparencyEffects())
+	img := tt.Image()
+	if a.settingsDraft.TransparencyEnabled || img.RGBAAt(24, 420).A != 255 || img.RGBAAt(500, 640).A != 255 {
+		t.Fatal("turning off transparency should immediately make both panes opaque")
+	}
+	must(t, a.flushSettings())
+	if a.Engine.Settings.TransparencyEnabled {
+		t.Fatal("transparency preference was not saved")
+	}
+	click(t, tt, m.TransparencyEffects())
+	if tt.Image().RGBAAt(500, 640).A != 0 {
+		t.Fatal("turning on transparency should immediately reveal the material")
+	}
+	tt.SetPreferences(ui.Preferences{ReduceTransparency: true})
+	if !tt.HasText(m.TransparencyDisabled()) || !a.settingsDraft.TransparencyEnabled {
+		t.Fatal("system override should explain why transparency is off and preserve the preference")
+	}
+	tt.SetPreferences(ui.Preferences{})
+	if tt.HasText(m.TransparencyDisabled()) || tt.Image().RGBAAt(500, 640).A != 0 {
+		t.Fatal("transparency should return when the system allows it")
+	}
+}
+
 func TestAppearanceChoicesPersist(t *testing.T) {
 	a := testApp(t)
 	a.page = "settings"

@@ -44,7 +44,7 @@ func TestOldSettingsUseDefaultsForNewFields(t *testing.T) {
 	must(t, os.WriteFile(filepath.Join(dir, "settings.json"), []byte(`{"workMinutes":25}`), 0600))
 	e, err := Open(dir, time.Now, "en")
 	must(t, err)
-	if !e.Settings.AutoCheckUpdates || e.Settings.WorkMinutes != 25 || e.Settings.Theme != "system" {
+	if !e.Settings.AutoCheckUpdates || !e.Settings.TransparencyEnabled || e.Settings.WorkMinutes != 25 || e.Settings.Theme != "system" {
 		t.Fatalf("unexpected migrated settings: %+v", e.Settings)
 	}
 	s := e.Settings
@@ -54,10 +54,11 @@ func TestOldSettingsUseDefaultsForNewFields(t *testing.T) {
 	}
 	s.Theme = "system"
 	s.AutoCheckUpdates = false
+	s.TransparencyEnabled = false
 	must(t, e.UpdateSettings(s))
 	e, err = Open(dir, time.Now, "en")
 	must(t, err)
-	if e.Settings.AutoCheckUpdates {
+	if e.Settings.AutoCheckUpdates || e.Settings.TransparencyEnabled {
 		t.Fatal("explicit opt-out was lost on restart")
 	}
 }

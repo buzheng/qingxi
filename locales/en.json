@@ -106,6 +106,8 @@
   "languageSystem": "System",
   "language": "Language",
   "appearance": "Appearance",
+  "transparencyEffects": "Transparency effects",
+  "transparencyDisabled": "Disabled by the system",
   "themeLight": "Light",
   "themeDark": "Dark",
   "reminders": "Reminders",

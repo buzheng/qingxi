@@ -96,17 +96,17 @@ func subheading(c *ui.Context, title string) {
 	ui.Text(c, title).FontSize(13).FontWeight(600).TextColor(c.Theme().TextMuted).Role(ui.RoleHeading).Level(2)
 }
 
-func cardStyle(c *ui.Context, card ui.Element, shadow float32) ui.Element {
+func (a *App) cardStyle(c *ui.Context, card ui.Element, shadow float32) ui.Element {
 	t := c.Theme()
-	card.Radius(12).Background(panelSurface(c)).Border(1, cardBorder(t))
+	card.Radius(12).Background(a.panelSurface(c)).Border(1, cardBorder(t))
 	if !t.Dark {
 		card.Shadow(0, 1, 3, 0, ui.RGBA(18, 32, 24, shadow))
 	}
 	return card
 }
 
-func surfaceCard(c *ui.Context, key string, fn func()) {
-	cardStyle(c, ui.Column(c.Key(key)), .05).FillWidth().Padding(16).Gap(12).Children(fn)
+func (a *App) surfaceCard(c *ui.Context, key string, fn func()) {
+	a.cardStyle(c, ui.Column(c.Key(key)), .05).FillWidth().Padding(16).Gap(12).Children(fn)
 }
 
 func (a *App) resume() {
@@ -126,7 +126,7 @@ func (a *App) homeView(c *ui.Context) {
 	})
 
 	hero := ui.Column(c.Key("home-hero")).FillWidth().Padding(24, 24, 22, 24).Gap(18).Center().Radius(16).
-		Background(panelSurface(c)).Border(1, cardBorder(t))
+		Background(a.panelSurface(c)).Border(1, cardBorder(t))
 	if !t.Dark {
 		hero.Shadow(0, 2, 10, 0, ui.RGBA(18, 32, 24, .06))
 	}
@@ -198,7 +198,7 @@ func (a *App) homeView(c *ui.Context) {
 
 	today := e.Summary(1)
 	ui.Row(c.Key("home-today-strip")).FillWidth().Padding(12, 16).Gap(10).Radius(12).
-		Background(panelSurface(c)).Border(1, cardBorder(t)).AlignItems(ui.Center).Children(func() {
+		Background(a.panelSurface(c)).Border(1, cardBorder(t)).AlignItems(ui.Center).Children(func() {
 		ui.Box(c).Size(8, 8).Radius(4).Background(t.Accent.Alpha(.75)).Shrink(0)
 		ui.Text(c, m.HomeTodaySummary(today.CompletedCount, core.FormatDuration(int(today.RestSeconds), e.Locale()))).
 			FontSize(12.5).FontFeatures("tnum").TextColor(t.TextMuted).Grow(1).MinWidth(0).MaxLines(1)
@@ -237,7 +237,7 @@ func (a *App) breakSettings(c *ui.Context) {
 	m, t := a.messages(), c.Theme()
 	s := a.settingsDraft
 	save := func() { a.changeSettings(s) }
-	settingsSection(c, "break-schedule-settings", m.BreakSchedule(), func() {
+	a.settingsSection(c, "break-schedule-settings", m.BreakSchedule(), func() {
 		slider := func(key, label string, value, lo, hi, seconds int, apply func(int)) {
 			pos := float64(value)
 			field(c, label, func() {
@@ -255,7 +255,7 @@ func (a *App) breakSettings(c *ui.Context) {
 		slider("rest-duration", m.BreakDuration(), slices.Index(durations, s.RestSeconds), 0, len(durations)-1, s.RestSeconds, func(i int) { s.RestSeconds = durations[i] })
 		a.scheduleSettings(c)
 	})
-	settingsSection(c, "break-behavior-settings", m.BreakBehavior(), func() {
+	a.settingsSection(c, "break-behavior-settings", m.BreakBehavior(), func() {
 		setColor := func(hex string) { s.RestBackgroundColor = hex; save() }
 		withHelp := func(key, label, help string, value *bool, change func()) {
 			field(c.Key(key), label, func() {
@@ -322,7 +322,7 @@ func (a *App) generalSettings(c *ui.Context) {
 	m := a.messages()
 	s := a.settingsDraft
 	save := func() { a.changeSettings(s) }
-	settingsSection(c, "general-settings", m.GeneralSettings(), func() {
+	a.settingsSection(c, "general-settings", m.GeneralSettings(), func() {
 		choice := func(key, label string, value *string, options, labels []string) {
 			selected := labels[slices.Index(options, *value)]
 			field(c, label, func() {
@@ -339,12 +339,23 @@ func (a *App) generalSettings(c *ui.Context) {
 		}
 		choice("language", m.Language(), &s.Language, tags, labels)
 		choice("theme", m.Appearance(), &s.Theme, core.Themes, []string{m.LanguageSystem(), m.ThemeLight(), m.ThemeDark()})
+		if vibrancyAvailable(c) {
+			toggle(c, "transparency", m.TransparencyEffects(), &s.TransparencyEnabled, save)
+		} else {
+			field(c.Key("transparency"), m.TransparencyEffects(), func() {
+				controlRow(c).Children(func() {
+					off := false
+					ui.Switch(c.Key("transparency-switch"), &off).Disabled(true)
+					ui.Text(c, m.TransparencyDisabled()).FontSize(12).TextColor(c.Theme().TextMuted).Grow(1).MinWidth(0)
+				})
+			})
+		}
 		toggle(c, "autostart", m.LaunchAtLogin(), &s.AutoStart, save)
 		if runtime.GOOS != "windows" {
 			toggle(c, "tray-countdown", m.MenuBarCountdown(), &s.ShowTrayCountdown, save)
 		}
 	})
-	settingsSection(c, "about-settings", m.AboutAndUpdates(), func() {
+	a.settingsSection(c, "about-settings", m.AboutAndUpdates(), func() {
 		field(c, m.CurrentVersion(), func() {
 			controlRow(c).Children(func() {
 				ui.Text(c, mygo.App.Version()).FontFeatures("tnum").FontWeight(500).MinWidth(0)
@@ -356,12 +367,12 @@ func (a *App) generalSettings(c *ui.Context) {
 }
 
 // settingsSection draws a titled card whose fields share one aligned label column.
-func settingsSection(c *ui.Context, key, title string, fn func()) {
+func (a *App) settingsSection(c *ui.Context, key, title string, fn func()) {
 	ui.Column(c.Key(key)).FillWidth().Gap(8).Children(func() {
 		ui.Box(c).Padding(0, 4).Children(func() {
 			subheading(c, title)
 		})
-		card := cardStyle(c, ui.Column(c), .04).FillWidth().Padding(16).Role(ui.RoleGroup).Label(title)
+		card := a.cardStyle(c, ui.Column(c), .04).FillWidth().Padding(16).Role(ui.RoleGroup).Label(title)
 		card.Children(func() {
 			ui.Form(c, fn).FillWidth()
 		})
@@ -390,7 +401,7 @@ func (a *App) remindersView(c *ui.Context) {
 	ui.Text(c, m.ReminderIntervalHelp()).FontSize(12.5).TextColor(t.TextMuted)
 	ui.Column(c).FillWidth().Gap(10).Children(func() {
 		for _, r := range reminders {
-			row := cardStyle(c, ui.Row(c.Key(r.ID)), .04).FillWidth().Gap(14).Padding(14, 16).AlignItems(ui.Center)
+			row := a.cardStyle(c, ui.Row(c.Key(r.ID)), .04).FillWidth().Gap(14).Padding(14, 16).AlignItems(ui.Center)
 			if row.Hovered() {
 				row.Border(1, t.Accent.Alpha(.38))
 			}
@@ -419,7 +430,7 @@ func (a *App) remindersView(c *ui.Context) {
 		}
 	})
 	if len(reminders) == 0 {
-		surfaceCard(c, "reminders-empty", func() {
+		a.surfaceCard(c, "reminders-empty", func() {
 			ui.Column(c).FillWidth().Padding(18, 12).Center().Gap(10).Children(func() {
 				iconBadge(c, "bell", 44, 20, false)
 				ui.Text(c, m.RemindersEmpty()).TextColor(t.TextMuted)
@@ -440,7 +451,7 @@ func (a *App) editorView(c *ui.Context) {
 		heading(c, title)
 	})
 	selected := a.draft.DisplayIcon()
-	surfaceCard(c, "editor-main", func() {
+	a.surfaceCard(c, "editor-main", func() {
 		field(c, m.Icon(), func() {
 			ui.Grid(c).Columns(7).Width(294).Gap(6).Children(func() {
 				labels := map[string]string{
@@ -484,7 +495,7 @@ func (a *App) editorView(c *ui.Context) {
 			return ui.TextArea(c.Key("reminder-content"), value).Height(68).Placeholder(m.EditorContentPlaceholder())
 		})
 	})
-	surfaceCard(c, "editor-schedule", func() {
+	a.surfaceCard(c, "editor-schedule", func() {
 		ui.Form(c, func() {
 			field(c, m.IntervalMinutes(), func() {
 				ui.NumberInput(c.Key("reminder-interval"), &a.intervalMinutes, 1, 240, 1).Label(m.IntervalMinutes()).Description(m.EditorIntervalHelp())
@@ -579,7 +590,7 @@ func (a *App) activityView(c *ui.Context) {
 	}
 	ui.Column(c).FillWidth().Gap(10).Children(func() {
 		ui.Box(c).Padding(0, 4).Children(func() { subheading(c, m.BreakActivity()) })
-		metrics(c, [][2]string{
+		a.metrics(c, [][2]string{
 			{strconv.Itoa(summary.CompletedCount), m.Completed()},
 			{duration, m.RestTime()},
 			{strconv.Itoa(summary.SkippedCount), m.Skipped()},
@@ -589,7 +600,7 @@ func (a *App) activityView(c *ui.Context) {
 			ui.Text(c, m.RestActivityEmpty()).FontSize(12.5).TextColor(t.TextMuted)
 		}
 		if a.days > 1 && summary.RestSeconds > 0 {
-			surfaceCard(c, "daily-rest-card", func() {
+			a.surfaceCard(c, "daily-rest-card", func() {
 				ui.Text(c, m.DailyRestTime()).FontSize(13.5).FontWeight(600)
 				dailyRestChart(c, summary.Days, a.Engine.Locale())
 			})
@@ -602,7 +613,7 @@ func (a *App) activityView(c *ui.Context) {
 		if summary.CompletionRate != nil {
 			rate = fmt.Sprintf("%.0f%%", *summary.CompletionRate*100)
 		}
-		metrics(c, [][2]string{
+		a.metrics(c, [][2]string{
 			{strconv.Itoa(summary.ReminderCount), m.RemindersLabel()},
 			{strconv.Itoa(summary.ConfirmationCount), m.Confirmed()},
 			{rate, m.CompletionRate()},
@@ -610,7 +621,7 @@ func (a *App) activityView(c *ui.Context) {
 		if len(summary.ByReminder) == 0 {
 			ui.Text(c, m.ReminderActivityEmpty()).FontSize(12.5).TextColor(t.TextMuted)
 		} else {
-			surfaceCard(c, "reminder-activity-list", func() {
+			a.surfaceCard(c, "reminder-activity-list", func() {
 				for i, r := range summary.ByReminder {
 					if i > 0 {
 						ui.Box(c).FillWidth().Height(1).Background(t.Border.Alpha(.6))
@@ -635,7 +646,7 @@ func (a *App) activityView(c *ui.Context) {
 	})
 }
 
-func metrics(c *ui.Context, values [][2]string, emphasizeFirst bool) {
+func (a *App) metrics(c *ui.Context, values [][2]string, emphasizeFirst bool) {
 	t := c.Theme()
 	columns := len(values)
 	if width, _ := c.Size(); columns == 4 && width < 820 {
@@ -643,7 +654,7 @@ func metrics(c *ui.Context, values [][2]string, emphasizeFirst bool) {
 	}
 	ui.Grid(c).FillWidth().Gap(10).Columns(columns).Children(func() {
 		for i, v := range values {
-			card := cardStyle(c, ui.Column(c), .04).MinWidth(0).Padding(14).Gap(6).Role(ui.RoleGroup).Label(v[1])
+			card := a.cardStyle(c, ui.Column(c), .04).MinWidth(0).Padding(14).Gap(6).Role(ui.RoleGroup).Label(v[1])
 			card.Children(func() {
 				val := ui.Text(c, v[0]).FontSize(22).FontWeight(700).FontFeatures("tnum").MinWidth(0).MaxLines(1).Tooltip(v[0])
 				if emphasizeFirst && i == 0 && v[0] != "0" {
