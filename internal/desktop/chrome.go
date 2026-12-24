@@ -5,15 +5,28 @@ import (
 	"qingxi-mygo/internal/core"
 )
 
-func (a *App) applyAppChrome(c *ui.Context) *ui.Theme {
+func useVibrancy(c *ui.Context) bool {
+	p := c.Preferences()
+	return c.Vibrancy() && !p.ReduceTransparency && !p.HighContrast
+}
+
+func (a *App) applyAppChrome(c *ui.Context) {
 	t := appTheme(c)
-	c.SetTheme(t)
-	if c.Vibrancy() {
-		c.Root().Background(ui.Transparent)
-	} else {
-		c.Root().Background(t.Background)
+	bg := t.Background
+	if useVibrancy(c) {
+		ink := ui.Hex("#000000")
+		if t.Dark {
+			ink = ui.Hex("#ffffff")
+		}
+		t.Surface = ink.Alpha(.065)
+		t.SurfaceHover = ink.Alpha(.10)
+		t.SurfacePressed = ink.Alpha(.14)
+		t.Border = ink.Alpha(.11)
+		t.TextMuted = ink.Alpha(.68)
+		bg = ui.Transparent
 	}
-	return t
+	c.SetTheme(t)
+	c.Root().Background(bg)
 }
 
 func (a *App) sidebar(c *ui.Context) {
@@ -21,7 +34,7 @@ func (a *App) sidebar(c *ui.Context) {
 	t := c.Theme()
 	bar := c.TitleBar()
 	col := ui.Column(c).Width(192).Shrink(0).FillHeight().BorderWidth(0, 1, 0, 0).BorderColor(t.Border.Alpha(.75))
-	if !c.Vibrancy() {
+	if !useVibrancy(c) {
 		col.Background(t.Surface)
 	}
 	col.Children(func() {
@@ -58,7 +71,7 @@ func (a *App) sidebar(c *ui.Context) {
 
 		selectedBg := t.SurfacePressed
 		sidebarTheme := *t
-		if c.Vibrancy() {
+		if useVibrancy(c) {
 			sidebarTheme.Background = ui.Transparent
 			if t.Dark {
 				selectedBg = t.Text.Alpha(.13)
@@ -128,9 +141,9 @@ func (a *App) sidebarStatusCard(c *ui.Context) {
 		if onHome {
 			return
 		}
-		cardBg := t.Background.Alpha(.48)
-		if !c.Vibrancy() {
-			cardBg = t.SurfaceHover.Alpha(.72)
+		cardBg := t.SurfaceHover.Alpha(.72)
+		if useVibrancy(c) {
+			cardBg = panelSurface(c)
 		}
 		card := ui.ButtonBase(c.Key("sidebar-status")).FillWidth().Padding(9, 11).Radius(10).
 			Background(cardBg).Border(1, t.Border.Alpha(.65)).

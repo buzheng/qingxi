@@ -17,10 +17,10 @@ import (
 )
 
 func (a *App) view(c *ui.Context) {
-	t := a.applyAppChrome(c)
+	a.applyAppChrome(c)
 	ui.Row(c).Fill().AlignItems(ui.Stretch).Children(func() {
 		a.sidebar(c)
-		ui.Column(c).Grow(1).MinWidth(0).FillHeight().Background(t.Background).Children(func() {
+		ui.Column(c).Grow(1).MinWidth(0).FillHeight().Children(func() {
 			a.contentTopBar(c)
 			ui.Box(c).FillWidth().Grow(1).MinHeight(0).Children(func() {
 				top := pageTopPadding(c)
@@ -98,7 +98,7 @@ func subheading(c *ui.Context, title string) {
 
 func cardStyle(c *ui.Context, card ui.Element, shadow float32) ui.Element {
 	t := c.Theme()
-	card.Radius(12).Background(cardSurface(t)).Border(1, cardBorder(t))
+	card.Radius(12).Background(panelSurface(c)).Border(1, cardBorder(t))
 	if !t.Dark {
 		card.Shadow(0, 1, 3, 0, ui.RGBA(18, 32, 24, shadow))
 	}
@@ -126,7 +126,7 @@ func (a *App) homeView(c *ui.Context) {
 	})
 
 	hero := ui.Column(c.Key("home-hero")).FillWidth().Padding(24, 24, 22, 24).Gap(18).Center().Radius(16).
-		Background(cardSurface(t)).Border(1, cardBorder(t))
+		Background(panelSurface(c)).Border(1, cardBorder(t))
 	if !t.Dark {
 		hero.Shadow(0, 2, 10, 0, ui.RGBA(18, 32, 24, .06))
 	}
@@ -198,7 +198,7 @@ func (a *App) homeView(c *ui.Context) {
 
 	today := e.Summary(1)
 	ui.Row(c.Key("home-today-strip")).FillWidth().Padding(12, 16).Gap(10).Radius(12).
-		Background(cardSurface(t)).Border(1, cardBorder(t)).AlignItems(ui.Center).Children(func() {
+		Background(panelSurface(c)).Border(1, cardBorder(t)).AlignItems(ui.Center).Children(func() {
 		ui.Box(c).Size(8, 8).Radius(4).Background(t.Accent.Alpha(.75)).Shrink(0)
 		ui.Text(c, m.HomeTodaySummary(today.CompletedCount, core.FormatDuration(int(today.RestSeconds), e.Locale()))).
 			FontSize(12.5).FontFeatures("tnum").TextColor(t.TextMuted).Grow(1).MinWidth(0).MaxLines(1)
@@ -537,7 +537,7 @@ func (a *App) editorActions(c *ui.Context) {
 	m := a.messages()
 	t := c.Theme()
 	candidate, hint := a.editorCandidate()
-	ui.Column(c).FillWidth().AlignItems(ui.Center).Padding(12, 24).Background(t.Background).BorderWidth(1, 0, 0, 0).BorderColor(t.Border.Alpha(.8)).Shrink(0).Children(func() {
+	ui.Column(c).FillWidth().AlignItems(ui.Center).Padding(12, 24).BorderWidth(1, 0, 0, 0).BorderColor(t.Border.Alpha(.8)).Shrink(0).Children(func() {
 		ui.Column(c).FillWidth().MaxWidth(640).Gap(8).Children(func() {
 			if msg := a.errorText(); msg != "" {
 				ui.Text(c, msg).FontSize(12.5).TextColor(t.Danger)

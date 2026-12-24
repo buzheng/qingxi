@@ -861,7 +861,7 @@ func TestBrandThemeRespectsLightDarkAndHighContrast(t *testing.T) {
 	}
 }
 
-func TestSidebarLeavesMaterialTransparentUnderVibrancy(t *testing.T) {
+func TestMainWindowVibrancy(t *testing.T) {
 	for _, dark := range []bool{false, true} {
 		a := testApp(t)
 		tt := ui.NewTester(a.view, 860, 680)
@@ -882,10 +882,34 @@ func TestSidebarLeavesMaterialTransparentUnderVibrancy(t *testing.T) {
 		if cornerPx.A != 0 {
 			t.Fatalf("dark=%v: selected item corner is opaque (%+v)", dark, cornerPx)
 		}
-		// Main content area must stay fully opaque for legibility.
-		contentPx := img.RGBAAt(500, 640)
-		if contentPx.A != 255 {
-			t.Fatalf("dark=%v: content pixel is not opaque (%+v)", dark, contentPx)
+		if px := img.RGBAAt(500, 640); px.A != 0 {
+			t.Fatalf("dark=%v: content background blocks material (%+v)", dark, px)
+		}
+		if px := img.RGBAAt(260, 150); px.A == 0 || px.A == 255 {
+			t.Fatalf("dark=%v: home card should be translucent (%+v)", dark, px)
+		}
+		a.page = "settings"
+		tt.Frame()
+		img = tt.Image()
+		group, ok := tt.AccessByRole(ui.RoleGroup, a.messages().GeneralSettings())
+		if !ok {
+			t.Fatal("general settings card not found")
+		}
+		px := img.RGBAAt(int(group.Bounds.X+group.Bounds.W)-24, int(group.Bounds.Y)+24)
+		if px.A == 0 || px.A >= 160 || (dark && (px.A > 24 || px.R != px.G || px.G != px.B)) {
+			t.Fatalf("dark=%v: unexpected settings card tint (%+v)", dark, px)
+		}
+		tt.SetVibrancy(false)
+		if px := tt.Image().RGBAAt(500, 640); px.A != 255 {
+			t.Fatalf("dark=%v: missing opaque fallback (%+v)", dark, px)
+		}
+		tt.SetVibrancy(true)
+		for _, prefs := range []ui.Preferences{{ReduceTransparency: true}, {HighContrast: true}} {
+			tt.SetPreferences(prefs)
+			img := tt.Image()
+			if img.RGBAAt(24, 420).A != 255 || img.RGBAAt(500, 640).A != 255 {
+				t.Fatalf("dark=%v: expected opaque window for %+v", dark, prefs)
+			}
 		}
 	}
 }

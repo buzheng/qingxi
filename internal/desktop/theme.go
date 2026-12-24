@@ -50,6 +50,17 @@ func cardSurface(t *ui.Theme) ui.Color {
 	return ui.Hex("#ffffff")
 }
 
+func panelSurface(c *ui.Context) ui.Color {
+	t := c.Theme()
+	if !useVibrancy(c) {
+		return cardSurface(t)
+	}
+	if t.Dark {
+		return ui.RGBA(255, 255, 255, .055)
+	}
+	return ui.RGBA(255, 255, 255, .48)
+}
+
 func cardBorder(t *ui.Theme) ui.Color {
 	if t.Dark {
 		return t.Border.Alpha(.9)
