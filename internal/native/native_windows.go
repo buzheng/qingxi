@@ -39,36 +39,33 @@ func PrepareAlert(w *mygo.Window) bool {
 	style, _, _ := getStyle.Call(hwnd, gwlStyle)
 	setStyle.Call(hwnd, gwlStyle, (style&^wsCaption)|wsPopup)
 	setWindowPos.Call(hwnd, 0, 0, 0, 0, 0, swpFrameChanged|swpNoMove|swpNoSize|swpNoZOrder|swpNoActivate)
-	// Disable DWM's non-client rendering, which can cast a shadow around
-	// frameless tool windows even when MyGo's shadow option is disabled.
-	const dwmwaNCRenderingPolicy = 2
-	const dwmNCRenderingDisabled uint32 = 1
-	policy := dwmNCRenderingDisabled
-	setDwmAttribute.Call(hwnd, dwmwaNCRenderingPolicy, uintptr(unsafe.Pointer(&policy)), unsafe.Sizeof(policy))
 	// Windows 11 may also draw an outline around a tool window.
 	const dwmwaBorderColor = 34
 	const dwmColorNone uint32 = 0xfffffffe
 	color := dwmColorNone
 	setDwmAttribute.Call(hwnd, dwmwaBorderColor, uintptr(unsafe.Pointer(&color)), unsafe.Sizeof(color))
-	// The window keeps its composited surface when the temporary material is
-	// removed. Check the actual style so unsupported systems can fall back.
 	const gwlExStyle = ^uintptr(19) // -20
 	const wsExNoRedirectionBitmap uintptr = 0x00200000
 	exStyle, _, _ := getStyle.Call(hwnd, gwlExStyle)
-	w.SetVibrancy(mygo.VibrancyNone)
 	if exStyle&wsExNoRedirectionBitmap != 0 {
-		// The UI draws the rounded shape; DWM must not apply another corner.
+		// Keep DWM rendering active for Acrylic, with our own capsule outline.
 		const dwmwaWindowCornerPreference = 33
 		const dwmDoNotRound uint32 = 1
 		corner := dwmDoNotRound
 		setDwmAttribute.Call(hwnd, dwmwaWindowCornerPreference, uintptr(unsafe.Pointer(&corner)), unsafe.Sizeof(corner))
 		return true
 	}
+	w.SetVibrancy(mygo.VibrancyNone)
+	// Disable DWM's non-client rendering, which can cast a shadow around
+	// frameless tool windows even when MyGo's shadow option is disabled.
+	const dwmwaNCRenderingPolicy = 2
+	const dwmNCRenderingDisabled uint32 = 1
+	policy := dwmNCRenderingDisabled
+	setDwmAttribute.Call(hwnd, dwmwaNCRenderingPolicy, uintptr(unsafe.Pointer(&policy)), unsafe.Sizeof(policy))
 	return false
 }
 func ShapeAlert(w *mygo.Window) {
-	// Native UI windows on Windows do not composite transparent content.
-	// Clip the opaque card to the window's rounded outline instead.
+	// Clip the system backdrop as well as the painted content.
 	var bounds struct{ left, top, right, bottom int32 }
 	hwnd := w.NativeHandle()
 	if ok, _, _ := getWindowRect.Call(hwnd, uintptr(unsafe.Pointer(&bounds))); ok == 0 {

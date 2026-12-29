@@ -701,7 +701,7 @@ func (a *App) restView(c *ui.Context) {
 func (a *App) alertView(c *ui.Context) {
 	t := appTheme(c)
 	c.SetTheme(t)
-	// The window is transparent; only the inset notification is painted.
+	// Let the native material show through the capsule.
 	c.Root().Background(ui.Transparent)
 	alert := a.Engine.Alert
 	if alert == nil {
@@ -712,30 +712,23 @@ func (a *App) alertView(c *ui.Context) {
 	if alert.Kind == "pre-rest" {
 		message = a.Engine.PreRestNotice()
 	}
-	container := ui.Column(c).Fill().Center()
+	surface := panelSurface(c)
 	opaqueFallback := runtime.GOOS == "windows" && !a.alertComposited
 	if opaqueFallback {
-		c.Root().Background(cardSurface(t))
-	} else {
-		container.Padding(8)
+		surface = cardSurface(t)
+		c.Root().Background(surface)
 	}
-	container.Children(func() {
-		surface := cardSurface(t)
+	ui.Column(c).Fill().Children(func() {
 		border := t.Border
 		if t.Dark {
 			border = t.Text.Alpha(.18)
 		}
-		row := ui.Row(c).FillWidth().MinHeight(72).Padding(12, 14).Gap(12).Radius(36).
+		row := ui.Row(c).Fill().Padding(12, 14).Gap(12).Radius(alertHeight/2).
 			Border(1, border).Background(surface).AlignItems(ui.Center)
 		if opaqueFallback {
-			row.Fill().Radius(0)
+			row.Radius(0)
 		} else {
-			shadowAlpha := float32(.22)
-			if t.Dark {
-				shadowAlpha = .34
-			}
-			row.Shadow(0, 1, 6, 0, ui.RGBA(0, 0, 0, shadowAlpha)).
-				InsetShadow(0, 1, 0, 0, ui.RGBA(255, 255, 255, .14))
+			row.InsetShadow(0, 1, 0, 0, ui.RGBA(255, 255, 255, .14))
 		}
 		if alert.Kind == "pre-rest" && !alert.Deadline.IsZero() {
 			reduceMotion := c.Preferences().ReduceMotion

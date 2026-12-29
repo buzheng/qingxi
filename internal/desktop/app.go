@@ -82,12 +82,14 @@ func Start(dir string, icon []byte, show bool) error {
 			}
 		}
 	})
-	alertOptions := mygo.WindowOptions{Title: a.messages().ReminderWindowTitle(), Width: 460, Height: 96, Hidden: true, Frameless: true, Panel: true, DisableResize: true, DisableMaximize: true, DisableMinimize: true, DisableShadow: true, Transparent: true, AlwaysOnTop: true, SkipTaskbar: true, Content: ui.View(a.alertView)}
-	if runtime.GOOS == "windows" {
-		// MyGo allocates a composited surface only at window creation.
-		alertOptions.Vibrancy = mygo.VibrancySidebar
-	}
-	a.alert = mygo.NewWindow(alertOptions)
+	a.alert = mygo.NewWindow(mygo.WindowOptions{
+		Title: a.messages().ReminderWindowTitle(), Width: alertWidth, Height: alertHeight,
+		Hidden: true, Frameless: true, Panel: true, DisableResize: true,
+		DisableMaximize: true, DisableMinimize: true, DisableShadow: true,
+		Transparent: true, AlwaysOnTop: true, SkipTaskbar: true,
+		Vibrancy: mygo.VibrancyPopover, CornerRadius: alertHeight / 2,
+		Content: ui.View(a.alertView),
+	})
 	a.alertComposited = native.PrepareAlert(a.alert)
 	a.alert.OnClose(func(event *mygo.CloseEvent) {
 		if !a.quitting {
@@ -341,9 +343,7 @@ func (a *App) syncAlert() {
 		a.visibleAlert = key
 		d := mygo.Screen.DisplayNearestPoint(mygo.Screen.CursorScreenPoint())
 		a.alert.SetBounds(AlertBounds(d.WorkArea))
-		if !a.alertComposited {
-			native.ShapeAlert(a.alert)
-		}
+		native.ShapeAlert(a.alert)
 		native.NonActivating(a.alert, !alert.RequiresConfirmation)
 		a.alert.Invalidate()
 		a.alert.ShowInactive()
@@ -354,11 +354,16 @@ func (a *App) syncAlert() {
 	a.alert.Invalidate()
 }
 
+const (
+	alertWidth  = 444
+	alertHeight = 72
+)
+
 // AlertBounds is in DIPs, including negative monitor origins. The native
 // backend handles each monitor's pixel scale.
 func AlertBounds(area mygo.Rectangle) mygo.Rectangle {
-	width := min(460, area.Width)
-	return mygo.Rectangle{X: area.X + (area.Width-width)/2, Y: area.Y + 8, Width: width, Height: 96}
+	width := min(alertWidth, area.Width)
+	return mygo.Rectangle{X: area.X + (area.Width-width)/2, Y: area.Y + 20, Width: width, Height: alertHeight}
 }
 func (a *App) applyLocale() {
 	if a.main == nil {

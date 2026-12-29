@@ -258,7 +258,7 @@ func TestSettingsAndAlertActions(t *testing.T) {
 		t.Fatal("setting not persisted", err)
 	}
 	a.Engine.Alert = &core.Alert{Kind: "pre-rest", Message: "Break soon", Icon: "monitorOff"}
-	at := ui.NewTester(a.alertView, 460, 96)
+	at := ui.NewTester(a.alertView, alertWidth, alertHeight)
 	if !at.HasText("Break in 30 seconds") {
 		t.Fatal(at.Texts())
 	}
@@ -518,7 +518,7 @@ func TestRestBackgroundSettingCompactLayout(t *testing.T) {
 }
 func TestNegativeDisplayGeometry(t *testing.T) {
 	b := AlertBounds(mygo.Rectangle{X: -1920, Y: -1080, Width: 1920, Height: 1080})
-	if b.X != -1190 || b.Y != -1072 || b.Width != 460 {
+	if b.X != -1182 || b.Y != -1060 || b.Width != 444 || b.Height != 72 {
 		t.Fatal(b)
 	}
 	small := AlertBounds(mygo.Rectangle{Width: 320, Height: 240})
@@ -527,10 +527,36 @@ func TestNegativeDisplayGeometry(t *testing.T) {
 	}
 }
 
+func TestAlertMaterial(t *testing.T) {
+	a := testApp(t)
+	a.alertComposited = true
+	a.Engine.Alert = &core.Alert{Kind: "pre-rest", Icon: "monitorOff"}
+	for _, dark := range []bool{false, true} {
+		tt := ui.NewTester(a.alertView, alertWidth, alertHeight)
+		tt.SetDark(dark)
+		tt.SetVibrancy(true)
+		img := tt.Image()
+		if alpha := img.RGBAAt(120, 8).A; alpha == 0 || alpha == 255 || img.RGBAAt(0, 0).A != 0 {
+			t.Fatalf("dark=%v: expected translucent capsule with clear corners, alpha=%d", dark, alpha)
+		}
+		for _, prefs := range []ui.Preferences{{ReduceTransparency: true}, {HighContrast: true}} {
+			tt.SetPreferences(prefs)
+			if tt.Image().RGBAAt(120, 8).A != 255 {
+				t.Fatalf("expected opaque alert for %+v", prefs)
+			}
+		}
+		tt.SetPreferences(ui.Preferences{})
+		tt.SetVibrancy(false)
+		if tt.Image().RGBAAt(120, 8).A != 255 {
+			t.Fatal("expected opaque alert without vibrancy")
+		}
+	}
+}
+
 func TestAlertHasTransparentCornersAndSnooze(t *testing.T) {
 	a := testApp(t)
 	a.Engine.Alert = &core.Alert{Kind: "pre-rest", Message: "Break soon", Icon: "monitorOff"}
-	image := ui.Render(a.alertView, 460, 96, 1)
+	image := ui.Render(a.alertView, alertWidth, alertHeight, 1)
 	if runtime.GOOS != "windows" && image.RGBAAt(0, 0).A != 0 {
 		t.Fatal("notification corners are opaque")
 	}
@@ -538,11 +564,11 @@ func TestAlertHasTransparentCornersAndSnooze(t *testing.T) {
 		t.Fatal("Windows notification background must fill the native window")
 	}
 	a.alertComposited = true
-	image = ui.Render(a.alertView, 460, 96, 1)
+	image = ui.Render(a.alertView, alertWidth, alertHeight, 1)
 	if image.RGBAAt(0, 0).A != 0 {
 		t.Fatal("composited notification corners must be transparent")
 	}
-	if image.RGBAAt(10, 14).A != 0 || image.RGBAAt(10, 48).A == 0 || image.RGBAAt(44, 14).A == 0 {
+	if image.RGBAAt(2, 2).A != 0 || image.RGBAAt(2, 36).A == 0 || image.RGBAAt(36, 3).A == 0 {
 		t.Fatal("notification ends must form a rounded capsule")
 	}
 	antialiased := false
@@ -567,7 +593,7 @@ func TestAlertHasTransparentCornersAndSnooze(t *testing.T) {
 		t.Fatal("missing reminder")
 	}
 	id := a.Engine.Alert.OccurrenceID
-	tt := ui.NewTester(a.alertView, 460, 96)
+	tt := ui.NewTester(a.alertView, alertWidth, alertHeight)
 	if !tt.HasText("Complete") {
 		t.Fatal("completion button label is missing")
 	}
@@ -590,11 +616,11 @@ func TestPreRestProgressTracksPopupLifetime(t *testing.T) {
 	}
 	// Measure the painted bar near the bottom edge, away from the controls.
 	width := func() int {
-		img := ui.Render(a.alertView, 460, 96, 1)
+		img := ui.Render(a.alertView, alertWidth, alertHeight, 1)
 		w := 0
-		for y := 78; y < 84; y++ {
+		for y := alertHeight - 4; y < alertHeight; y++ {
 			pixels := 0
-			for x := 0; x < 460; x++ {
+			for x := 0; x < alertWidth; x++ {
 				c := img.RGBAAt(x, y)
 				if c.G > c.R && c.G-c.R > 60 && c.A == 255 {
 					pixels++
@@ -623,7 +649,7 @@ func TestPreRestAlertPostponesBreak(t *testing.T) {
 	a := testApp(t)
 	a.Engine.Alert = &core.Alert{Kind: "pre-rest", Icon: "monitorOff"}
 	end := *a.Engine.State.RoundEndAt
-	tt := ui.NewTester(a.alertView, 460, 96)
+	tt := ui.NewTester(a.alertView, alertWidth, alertHeight)
 	click(t, tt, "Postpone 5 min")
 	if *a.Engine.State.RoundEndAt != end+300 || a.Engine.Alert != nil {
 		t.Fatal("postpone button did not extend the break deadline")
@@ -957,7 +983,7 @@ func TestRenderArtifacts(t *testing.T) {
 		}
 		w, h := 820, 680
 		if name == "alert" {
-			w, h = 460, 96
+			w, h = alertWidth, alertHeight
 		}
 		writePreview(t, dir, name, ui.Render(view, w, h, 1))
 	}
