@@ -14,11 +14,6 @@ var getStyle = user32.NewProc("GetWindowLongPtrW")
 var setStyle = user32.NewProc("SetWindowLongPtrW")
 var setWindowPos = user32.NewProc("SetWindowPos")
 var setDwmAttribute = syscall.NewLazyDLL("dwmapi.dll").NewProc("DwmSetWindowAttribute")
-var getWindowRect = user32.NewProc("GetWindowRect")
-var setWindowRgn = user32.NewProc("SetWindowRgn")
-var gdi32 = syscall.NewLazyDLL("gdi32.dll")
-var createRoundRectRgn = gdi32.NewProc("CreateRoundRectRgn")
-var deleteObject = gdi32.NewProc("DeleteObject")
 
 func Install() func()            { return func() {} }
 func BeginPresentation()         {}
@@ -44,40 +39,13 @@ func PrepareAlert(w *mygo.Window) bool {
 	const dwmColorNone uint32 = 0xfffffffe
 	color := dwmColorNone
 	setDwmAttribute.Call(hwnd, dwmwaBorderColor, uintptr(unsafe.Pointer(&color)), unsafe.Sizeof(color))
-	const gwlExStyle = ^uintptr(19) // -20
-	const wsExNoRedirectionBitmap uintptr = 0x00200000
-	exStyle, _, _ := getStyle.Call(hwnd, gwlExStyle)
-	if exStyle&wsExNoRedirectionBitmap != 0 {
-		// Keep DWM rendering active for Acrylic, with our own capsule outline.
-		const dwmwaWindowCornerPreference = 33
-		const dwmDoNotRound uint32 = 1
-		corner := dwmDoNotRound
-		setDwmAttribute.Call(hwnd, dwmwaWindowCornerPreference, uintptr(unsafe.Pointer(&corner)), unsafe.Sizeof(corner))
-		return true
-	}
-	w.SetVibrancy(mygo.VibrancyNone)
 	// Disable DWM's non-client rendering, which can cast a shadow around
 	// frameless tool windows even when MyGo's shadow option is disabled.
 	const dwmwaNCRenderingPolicy = 2
 	const dwmNCRenderingDisabled uint32 = 1
 	policy := dwmNCRenderingDisabled
 	setDwmAttribute.Call(hwnd, dwmwaNCRenderingPolicy, uintptr(unsafe.Pointer(&policy)), unsafe.Sizeof(policy))
-	return false
-}
-func ShapeAlert(w *mygo.Window) {
-	// Clip the system backdrop as well as the painted content.
-	var bounds struct{ left, top, right, bottom int32 }
-	hwnd := w.NativeHandle()
-	if ok, _, _ := getWindowRect.Call(hwnd, uintptr(unsafe.Pointer(&bounds))); ok == 0 {
-		return
-	}
-	diameter := uintptr(min(bounds.right-bounds.left, bounds.bottom-bounds.top))
-	region, _, _ := createRoundRectRgn.Call(0, 0, uintptr(bounds.right-bounds.left+1), uintptr(bounds.bottom-bounds.top+1), diameter, diameter)
-	if region != 0 {
-		if ok, _, _ := setWindowRgn.Call(hwnd, region, 1); ok == 0 {
-			deleteObject.Call(region)
-		}
-	}
+	return true
 }
 func NonActivating(w *mygo.Window, passive bool) {
 	// WS_EX_NOACTIVATE keeps passive reminders from taking the keyboard.

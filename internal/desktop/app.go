@@ -82,12 +82,20 @@ func Start(dir string, icon []byte, show bool) error {
 			}
 		}
 	})
+	alertMaterial := mygo.VibrancyPopover
+	alertCornerRadius := alertHeight / 2
+	if runtime.GOOS == "windows" {
+		alertMaterial = mygo.VibrancyNone
+		// The view draws the capsule; a native corner radius makes Windows
+		// add its own rounded rectangular frame and shadow behind it.
+		alertCornerRadius = 0
+	}
 	a.alert = mygo.NewWindow(mygo.WindowOptions{
 		Title: a.messages().ReminderWindowTitle(), Width: alertWidth, Height: alertHeight,
 		Hidden: true, Frameless: true, Panel: true, DisableResize: true,
 		DisableMaximize: true, DisableMinimize: true, DisableShadow: true,
 		Transparent: true, AlwaysOnTop: true, SkipTaskbar: true,
-		Vibrancy: mygo.VibrancyPopover, CornerRadius: alertHeight / 2,
+		Vibrancy: alertMaterial, CornerRadius: alertCornerRadius,
 		Content: ui.View(a.alertView),
 	})
 	a.alertComposited = native.PrepareAlert(a.alert)
@@ -343,7 +351,6 @@ func (a *App) syncAlert() {
 		a.visibleAlert = key
 		d := mygo.Screen.DisplayNearestPoint(mygo.Screen.CursorScreenPoint())
 		a.alert.SetBounds(AlertBounds(d.WorkArea))
-		native.ShapeAlert(a.alert)
 		native.NonActivating(a.alert, !alert.RequiresConfirmation)
 		a.alert.Invalidate()
 		a.alert.ShowInactive()

@@ -78,7 +78,6 @@ func PrepareRest(w *mygo.Window) {
 	msg(id, "setHidesOnDeactivate:", false)
 }
 func PrepareAlert(w *mygo.Window) bool { return true }
-func ShapeAlert(w *mygo.Window)        {}
 func NonActivating(w *mygo.Window, passive bool) {
 	id := objc.ID(w.NativeHandle())
 	msg(id, "setBecomesKeyOnlyIfNeeded:", passive)
