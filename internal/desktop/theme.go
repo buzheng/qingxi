@@ -50,9 +50,9 @@ func cardSurface(t *ui.Theme) ui.Color {
 	return ui.Hex("#ffffff")
 }
 
-func panelSurface(c *ui.Context) ui.Color {
+func (a *App) panelSurface(c *ui.Context) ui.Color {
 	t := c.Theme()
-	if !useVibrancy(c) {
+	if !a.useVibrancy(c) {
 		return cardSurface(t)
 	}
 	if t.Dark {

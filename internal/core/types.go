@@ -27,6 +27,7 @@ type Settings struct {
 	AutoStart           bool           `json:"autoStart"`
 	Language            string         `json:"language"`
 	Theme               string         `json:"theme"`
+	TransparencyEnabled bool           `json:"transparencyEnabled"`
 }
 
 const DefaultRestBackgroundColor = "#000000"
@@ -35,7 +36,7 @@ var Themes = []string{"system", "light", "dark"}
 
 func DefaultSettings() Settings {
 	return Settings{
-		WorkMinutes: 50, RestSeconds: 300, Theme: "system",
+		WorkMinutes: 50, RestSeconds: 300, Theme: "system", TransparencyEnabled: true,
 		ActiveSchedule:   ActiveSchedule{Weekdays: [7]bool{true, true, true, true, true}, StartMinute: 9 * 60, EndMinute: 18 * 60},
 		AutoCheckUpdates: true, RestBackgroundColor: DefaultRestBackgroundColor, RestPolicy: "skippable", SoundEnabled: true, ShowTrayCountdown: true, Language: "system",
 	}

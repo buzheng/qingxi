@@ -5,15 +5,19 @@ import (
 	"qingxi-mygo/internal/core"
 )
 
-func useVibrancy(c *ui.Context) bool {
+func vibrancyAvailable(c *ui.Context) bool {
 	p := c.Preferences()
 	return c.Vibrancy() && !p.ReduceTransparency && !p.HighContrast
+}
+
+func (a *App) useVibrancy(c *ui.Context) bool {
+	return a.settingsDraft.TransparencyEnabled && vibrancyAvailable(c)
 }
 
 func (a *App) applyAppChrome(c *ui.Context) {
 	t := appTheme(c)
 	bg := t.Background
-	if useVibrancy(c) {
+	if a.useVibrancy(c) {
 		ink := ui.Hex("#000000")
 		if t.Dark {
 			ink = ui.Hex("#ffffff")
@@ -34,7 +38,7 @@ func (a *App) sidebar(c *ui.Context) {
 	t := c.Theme()
 	bar := c.TitleBar()
 	col := ui.Column(c).Width(192).Shrink(0).FillHeight().BorderWidth(0, 1, 0, 0).BorderColor(t.Border.Alpha(.75))
-	if !useVibrancy(c) {
+	if !a.useVibrancy(c) {
 		col.Background(t.Surface)
 	}
 	col.Children(func() {
@@ -71,7 +75,7 @@ func (a *App) sidebar(c *ui.Context) {
 
 		selectedBg := t.SurfacePressed
 		sidebarTheme := *t
-		if useVibrancy(c) {
+		if a.useVibrancy(c) {
 			sidebarTheme.Background = ui.Transparent
 			if t.Dark {
 				selectedBg = t.Text.Alpha(.13)
@@ -142,8 +146,8 @@ func (a *App) sidebarStatusCard(c *ui.Context) {
 			return
 		}
 		cardBg := t.SurfaceHover.Alpha(.72)
-		if useVibrancy(c) {
-			cardBg = panelSurface(c)
+		if a.useVibrancy(c) {
+			cardBg = a.panelSurface(c)
 		}
 		card := ui.ButtonBase(c.Key("sidebar-status")).FillWidth().Padding(9, 11).Radius(10).
 			Background(cardBg).Border(1, t.Border.Alpha(.65)).

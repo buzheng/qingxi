@@ -77,6 +77,8 @@
   "languageSystem": "跟随系统",
   "language": "语言",
   "appearance": "外观",
+  "transparencyEffects": "透明效果",
+  "transparencyDisabled": "系统已关闭透明效果",
   "themeLight": "浅色",
   "themeDark": "深色",
   "reminders": "提醒",
